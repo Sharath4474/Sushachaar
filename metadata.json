@@ -1,0 +1,6 @@
+{
+  "name": "Sushachaar — Local Student Companion Guides",
+  "description": "Discover the city. Connect with the locals. Experience more. Language-first, college-verified local student companion guides across Andhra Pradesh and Hyderabad.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

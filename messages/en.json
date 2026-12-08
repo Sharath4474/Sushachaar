@@ -1,0 +1,39 @@
+{
+  "brand": "Sushachaar",
+  "tagline": "Discover the city. Connect with the locals. Experience more.",
+  "positioning": "Language-first, college-verified local guides for every visitor to Andhra Pradesh and Hyderabad.",
+  "nav": {
+    "explore": "Explore",
+    "matches": "Find Guides",
+    "planner": "AI Planner",
+    "trips": "My Trips",
+    "guideHub": "Guide Hub",
+    "admin": "Admin",
+    "safety": "SOS & Safety",
+    "signIn": "Sign In"
+  },
+  "hero": {
+    "headline": "Discover Andhra Pradesh & Hyderabad with a student who speaks your language.",
+    "subhead": "Language-first, 18+ college-verified local companion guides across 6 cities. Honest pricing, public meeting points, and zero hidden fees.",
+    "destLabel": "Destination",
+    "langLabel": "Preferred guide language",
+    "typeLabel": "Traveler type",
+    "searchCta": "Match local guides",
+    "plannerCta": "Plan with AI"
+  },
+  "compliance": {
+    "companionNotice": "Local Companion Guide Notice: Sushachaar guides are verified college students offering local language, navigation, and cultural companionship. They are NOT officially licensed monument guides.",
+    "tirupatiNotice": "Tirupati Policy: Guides act strictly as language and navigation companions. They do NOT sell, arrange, or expedite temple darshan tickets or special access.",
+    "boatNotice": "River & Boat Policy: Papikondalu and island boat activities are itinerary suggestions only and are not bookable through Sushachaar.",
+    "sampleBanner": "All seeded destinations, prices, hours, and student profiles are sample data — verify hours, fees, and festival dates before launch."
+  },
+  "matching": {
+    "bestTitle": "Best matches for you",
+    "otherTitle": "Other available guides",
+    "approxNote": "approx. converted from INR"
+  },
+  "safety": {
+    "sosTitle": "Emergency & Safety Support",
+    "notConnected": "Demo Notice: No live emergency service is connected. Verify all helpline numbers before launch."
+  }
+}

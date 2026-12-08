@@ -1,0 +1,192 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", "Noto Sans Telugu", "Noto Sans Devanagari", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Telugu", "Noto Sans Devanagari", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-weight: 500;
+    line-height: 1.55;
+    background-color: #FFF8F2;
+    color: #2D1206;
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: -0.025em;
+  }
+
+  h1 {
+    text-wrap: balance;
+  }
+
+  strong, b {
+    font-weight: 700;
+  }
+
+  :focus-visible {
+    outline: 2px solid #EA580C;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.leaflet-container {
+  font-family: var(--font-sans);
+  z-index: 1;
+}
+
+@keyframes sushachaar-emblem-in {
+  0% {
+    opacity: 0;
+    transform: scale(2.15) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes sushachaar-streak-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--streak-x, 0px), 100px, 0) scaleY(0.08);
+  }
+  38% {
+    opacity: 0.92;
+    transform: translate3d(var(--streak-x, 0px), -36px, 0) scaleY(1.28);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--streak-x, 0px), -260px, 0) scaleY(1.85);
+  }
+}
+
+@keyframes sushachaar-wordmark-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sushachaar-rule-in {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes sushachaar-tagline-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-sushachaar-emblem {
+  animation: sushachaar-emblem-in 0.72s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-sushachaar-streak {
+  animation: sushachaar-streak-rise 1.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-sushachaar-wordmark {
+  animation: sushachaar-wordmark-in 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.58s both;
+}
+
+.animate-sushachaar-rule {
+  animation: sushachaar-rule-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.88s both;
+}
+
+.animate-sushachaar-tagline {
+  animation: sushachaar-tagline-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) 1.05s both;
+}
+
+.animate-sushachaar-origin {
+  animation: sushachaar-tagline-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) 1.22s both;
+}
+
+@keyframes sushachaar-ribbon-top {
+  0% {
+    opacity: 0;
+    transform: translate3d(14px, -10px, 0) scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sushachaar-ribbon-mid {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.25);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes sushachaar-ribbon-bot {
+  0% {
+    opacity: 0;
+    transform: translate3d(-14px, 10px, 0) scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-sushachaar-ribbon-1 {
+  transform-origin: center;
+  animation: sushachaar-ribbon-top 0.48s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
+}
+
+.animate-sushachaar-ribbon-2 {
+  transform-origin: center;
+  animation: sushachaar-ribbon-mid 0.44s cubic-bezier(0.16, 1, 0.3, 1) 0.28s both;
+}
+
+.animate-sushachaar-ribbon-3 {
+  transform-origin: center;
+  animation: sushachaar-ribbon-bot 0.48s cubic-bezier(0.16, 1, 0.3, 1) 0.42s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sushachaar-emblem,
+  .animate-sushachaar-streak,
+  .animate-sushachaar-wordmark,
+  .animate-sushachaar-rule,
+  .animate-sushachaar-tagline,
+  .animate-sushachaar-origin,
+  .animate-sushachaar-ribbon-1,
+  .animate-sushachaar-ribbon-2,
+  .animate-sushachaar-ribbon-3 {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+  }
+}

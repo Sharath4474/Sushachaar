@@ -1,0 +1,12 @@
+-- Sushachaar Seed Reference (Sample Data Only — Verify Hours, Fees, and Festival Dates)
+-- Mirrors the application seed data for 6 destinations: Hyderabad, Visakhapatnam, Vijayawada, Tirupati, Rajahmundry, Araku.
+
+INSERT INTO destinations (slug, name, state_region, intro, best_time_to_visit, festival_notes, lat, lng, hero_image_url, is_sample)
+VALUES
+  ('hyderabad', 'Hyderabad', 'Telangana', 'Deccan heritage, Qutb Shahi monuments, Irani cafes, and vibrant student campuses.', 'October to February', 'Bonalu (Jul-Aug) & Bathukamma (Sep-Oct) — verify dates annually.', 17.3850, 78.4867, '/src/assets/images/hero_hyderabad_charminar_1796655739871.jpg', TRUE),
+  ('visakhapatnam', 'Visakhapatnam', 'Andhra Pradesh', 'Coastal hills, Buddhist heritage sites, beaches, and gateway to Araku Valley.', 'October to March', 'Visakha Utsav (Dec-Jan) & Simhachalam Chandanotsavam (Apr-May) — verify dates.', 17.6868, 83.2185, '/src/assets/images/dest_visakhapatnam_coast_1796655741281.jpg', TRUE),
+  ('vijayawada', 'Vijayawada', 'Andhra Pradesh', 'Krishna River crossroads featuring ancient rock-cut caves, Kanaka Durga hill temple, and island parks.', 'October to February', 'Navaratri / Dussehra at Indrakeeladri (Oct) & Krishna Pushkaralu (12-year cycle) — verify dates.', 16.5062, 80.6480, '/src/assets/images/dest_vijayawada_caves_1796655741717.jpg', TRUE),
+  ('tirupati', 'Tirupati', 'Andhra Pradesh', 'Sacred temple town at the foothills of Tirumala; Sushachaar guides assist purely as language and navigation companions.', 'September to February', 'Srivari Brahmotsavam (Sep-Oct) — verify dates and official TTD schedules.', 13.6288, 79.4192, '/src/assets/images/dest_tirupati_hills_1796655741715.jpg', TRUE),
+  ('rajahmundry', 'Rajahmundry', 'Andhra Pradesh', 'Cultural capital on the banks of the Godavari River known for ghats, temples, and coastal Andhra cuisine.', 'November to February', 'Godavari Pushkaralu (next cycle) & Maha Shivaratri — verify dates.', 17.0005, 81.8040, '/src/assets/images/dest_rajahmundry_godavari_1796655741158.jpg', TRUE),
+  ('araku', 'Araku', 'Andhra Pradesh', 'Eastern Ghats coffee valley, Borra limestone caves, and indigenous tribal heritage. Guides are based in Visakhapatnam and run day-trip packs.', 'October to March', 'Araku Chali Utsav (Winter Festival, Dec-Jan) — verify dates.', 18.3273, 82.8775, '/src/assets/images/dest_araku_valley_1796655741852.jpg', TRUE)
+ON CONFLICT (slug) DO NOTHING;
