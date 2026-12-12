@@ -156,6 +156,7 @@ export const SUPPORTED_LANGUAGES = [
 
 export const TRAVELER_TYPES_META: Array<{
   id:
+    | 'general'
     | 'international'
     | 'domestic'
     | 'nri'
@@ -167,6 +168,11 @@ export const TRAVELER_TYPES_META: Array<{
   label: string;
   summary: string;
 }> = [
+  {
+    id: 'general',
+    label: 'General Traveler',
+    summary: 'Everyday explorers, weekend visitors, and curious travelers wanting local insight and food stops.',
+  },
   {
     id: 'international',
     label: 'International Visitor',
@@ -208,3 +214,19 @@ export const TRAVELER_TYPES_META: Array<{
     summary: 'Express 4–6 hour packs from Hyderabad (RGIA) or Visakhapatnam (VTZ) airports.',
   },
 ];
+
+export function splitDestinationsByTier<
+  T extends { name: string; cityTier?: 'major' | 'minor' },
+>(destinations: T[]): { major: T[]; minor: T[] } {
+  const major: T[] = [];
+  const minor: T[] = [];
+  for (const dest of destinations) {
+    if (dest.cityTier === 'minor') {
+      minor.push(dest);
+    } else {
+      major.push(dest);
+    }
+  }
+  return { major, minor };
+}
+

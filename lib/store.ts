@@ -17,6 +17,7 @@ import {
   SEED_USERS,
   SEED_VERIFICATION_REQUESTS,
 } from './seedData';
+import { resolveStudentMediaAssets } from './guideMedia';
 import { evaluateVerificationLevel } from './verification';
 import type {
   Booking,
@@ -54,6 +55,7 @@ export interface AppDatabaseState {
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const PRIVATE_KYC_DIR = path.join(DATA_DIR, 'private_kyc');
+const PUBLIC_GUIDE_MEDIA_DIR = path.join(DATA_DIR, 'public_guide_media');
 const DB_PATH = path.join(DATA_DIR, 'sushachaar.db');
 
 let dbInstance: DatabaseSync | null = null;
@@ -64,6 +66,9 @@ function ensureDirs(): void {
   }
   if (!fs.existsSync(PRIVATE_KYC_DIR)) {
     fs.mkdirSync(PRIVATE_KYC_DIR, { recursive: true });
+  }
+  if (!fs.existsSync(PUBLIC_GUIDE_MEDIA_DIR)) {
+    fs.mkdirSync(PUBLIC_GUIDE_MEDIA_DIR, { recursive: true });
   }
 }
 
@@ -164,6 +169,91 @@ function getDb(): DatabaseSync {
       JSON.stringify(initialState),
       new Date().toISOString(),
     );
+  } else {
+    const existing = JSON.parse(row.payload) as AppDatabaseState;
+    let changed = false;
+
+    const mergeById = <T>(current: T[], seeded: T[], keyFn: (item: T) => string): T[] => {
+      const seen = new Set(current.map(keyFn));
+      const additions = seeded.filter((item) => !seen.has(keyFn(item)));
+      if (additions.length > 0) changed = true;
+      return additions.length > 0 ? [...current, ...additions] : current;
+    };
+
+    const seedDestById = new Map(SEED_DESTINATIONS.map((d) => [d.id, d]));
+    const updatedDests = existing.destinations.map((d) => {
+      const seeded = seedDestById.get(d.id);
+      if (!seeded) return d;
+      if (
+        d.cityTier !== seeded.cityTier ||
+        (d.visitorSupport?.usefulPhrases?.length || 0) < seeded.visitorSupport.usefulPhrases.length
+      ) {
+        changed = true;
+        return {
+          ...d,
+          cityTier: seeded.cityTier,
+          visitorSupport: {
+            ...d.visitorSupport,
+            usefulPhrases: seeded.visitorSupport.usefulPhrases,
+          },
+        };
+      }
+      return d;
+    });
+
+    const seedCircuitById = new Map(SEED_CIRCUITS.map((c) => [c.id, c]));
+    const updatedCircuits = existing.circuits.map((c) => {
+      const seeded = seedCircuitById.get(c.id);
+      if (seeded && c.stops.length < seeded.stops.length) {
+        changed = true;
+        return seeded;
+      }
+      return c;
+    });
+
+    const mergedGuides = mergeById(existing.guides, SEED_GUIDES, (g) => g.userId).map((g) => {
+      const fallbackMedia = resolveStudentMediaAssets(g.userId, g.fullName, g.womenOnlyOption);
+      const needsPhoto = !g.photoUrl;
+      const needsIntroVideo = g.intros.some(
+        (intro) => intro.origin === 'guide_written' && !intro.videoUrl,
+      );
+      if (!needsPhoto && !needsIntroVideo) return g;
+      changed = true;
+      return {
+        ...g,
+        photoUrl: g.photoUrl || fallbackMedia.photoUrl,
+        intros: g.intros.map((intro) =>
+          intro.origin === 'guide_written' && !intro.videoUrl
+            ? { ...intro, videoUrl: fallbackMedia.videoUrl }
+            : intro,
+        ),
+      };
+    });
+
+    const nextState: AppDatabaseState = {
+      ...existing,
+      destinations: mergeById(updatedDests, SEED_DESTINATIONS, (d) => d.id),
+      places: mergeById(existing.places, SEED_PLACES, (p) => p.id),
+      circuits: mergeById(updatedCircuits, SEED_CIRCUITS, (c) => c.id),
+      experiencePacks: mergeById(existing.experiencePacks, SEED_EXPERIENCE_PACKS, (p) => p.id),
+      guides: mergedGuides,
+      users: mergeById(existing.users, SEED_USERS, (u) => u.id),
+      orientationProgress: mergeById(
+        existing.orientationProgress,
+        SEED_ORIENTATION_PROGRESS,
+        (o) => o.guideId,
+      ),
+      bookings: mergeById(existing.bookings, SEED_BOOKINGS, (b) => b.id),
+      reviews: mergeById(existing.reviews, SEED_REVIEWS, (r) => r.id),
+      earnings: mergeById(existing.earnings, SEED_EARNINGS, (e) => e.id),
+    };
+
+    if (changed) {
+      db.prepare('UPDATE app_state SET payload = ?, updated_at = ? WHERE id = 1').run(
+        JSON.stringify(nextState),
+        new Date().toISOString(),
+      );
+    }
   }
 
   dbInstance = db;
@@ -261,6 +351,58 @@ export function resolveSignedMediaFile(token: string): { absPath: string; conten
       : ext === '.jpg' || ext === '.jpeg'
         ? 'image/jpeg'
         : 'image/svg+xml';
+  return { absPath: abs, contentType };
+}
+
+export function savePublicGuideMediaFile(
+  guideId: string,
+  kind: 'photo' | 'video',
+  dataUrl: string,
+): string | null {
+  ensureDirs();
+  const match = dataUrl.match(/^data:([a-zA-Z0-9/+.-]+);base64,(.+)$/);
+  if (!match) return null;
+  const mime = match[1].toLowerCase();
+  const base64Body = match[2];
+
+  const ext =
+    kind === 'photo'
+      ? mime.includes('png')
+        ? '.png'
+        : mime.includes('webp')
+          ? '.webp'
+          : '.jpg'
+      : mime.includes('webm')
+        ? '.webm'
+        : '.mp4';
+
+  const safeGuide = guideId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const filename = `${safeGuide}-${kind}-${Date.now()}${ext}`;
+  const abs = path.join(PUBLIC_GUIDE_MEDIA_DIR, filename);
+  fs.writeFileSync(abs, Buffer.from(base64Body, 'base64'));
+  return `/api/public-media/${filename}`;
+}
+
+export function resolvePublicGuideMediaFile(
+  filename: string,
+): { absPath: string; contentType: string } | null {
+  const safeBase = path.basename(filename).replace(/[^a-zA-Z0-9._-]/g, '');
+  if (!safeBase || safeBase !== filename) return null;
+  const abs = path.join(PUBLIC_GUIDE_MEDIA_DIR, safeBase);
+  if (!fs.existsSync(abs)) return null;
+  const ext = path.extname(abs).toLowerCase();
+  const contentType =
+    ext === '.png'
+      ? 'image/png'
+      : ext === '.webp'
+        ? 'image/webp'
+        : ext === '.jpg' || ext === '.jpeg'
+          ? 'image/jpeg'
+          : ext === '.webm'
+            ? 'video/webm'
+            : ext === '.mp4'
+              ? 'video/mp4'
+              : 'application/octet-stream';
   return { absPath: abs, contentType };
 }
 

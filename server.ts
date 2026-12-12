@@ -18,11 +18,14 @@ import {
   mintSignedMediaToken,
   readState,
   recomputeGuideStatsAndVerification,
+  resolvePublicGuideMediaFile,
   resolveSignedMediaFile,
   savePrivateKycFile,
+  savePublicGuideMediaFile,
   verifyOtpCode,
   writeState,
 } from './lib/store';
+import { resolveStudentMediaAssets } from './lib/guideMedia';
 import {
   AiPlanInputSchema,
   CreateBookingSchema,
@@ -39,7 +42,7 @@ dotenv.config();
 
 async function bootstrapServer() {
   const app = express();
-  app.use(express.json({ limit: '5mb' }));
+  app.use(express.json({ limit: '25mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'sushachaar-api' });
@@ -129,7 +132,7 @@ async function bootstrapServer() {
       uiLanguage: z.enum(['en', 'te', 'hi']).optional(),
       preferredGuideLanguage: z.string().optional(),
       travelerType: z
-        .enum(['international', 'domestic', 'nri', 'pilgrim', 'family', 'solo_woman', 'senior', 'layover'])
+        .enum(['general', 'international', 'domestic', 'nri', 'pilgrim', 'family', 'solo_woman', 'senior', 'layover'])
         .optional(),
       dietary: z.enum(['veg', 'vegan', 'jain', 'halal', 'none']).optional(),
       accessibilityNeeds: z.string().optional(),
@@ -556,6 +559,7 @@ async function bootstrapServer() {
     }));
 
     if (!guide) {
+      const defaultMedia = resolveStudentMediaAssets(guideId, d.fullName, d.womenOnlyOption);
       guide = {
         userId: guideId,
         fullName: d.fullName,
@@ -565,6 +569,7 @@ async function bootstrapServer() {
         collegeEmail: d.collegeEmail.toLowerCase(),
         ageConfirmed18Plus: true,
         avatarColor: '#9A3412',
+        photoUrl: defaultMedia.photoUrl,
         verificationLevel: 1,
         verificationBadge: 'basic',
         expertise: d.expertise,
@@ -653,6 +658,8 @@ async function bootstrapServer() {
   app.post('/api/guide/verification', (req, res) => {
     const schema = z.object({
       guideId: z.string().min(1),
+      guideName: z.string().optional(),
+      collegeName: z.string().optional(),
       studentIdImage: z.string().min(5),
       selfieImage: z.string().min(5),
     });
@@ -663,25 +670,22 @@ async function bootstrapServer() {
 
     const state = readState();
     const guide = state.guides.find((g) => g.userId === parsed.data.guideId);
-    if (!guide) {
-      return res.status(404).json({ error: 'Guide profile not found' });
-    }
 
     const studentIdPath = savePrivateKycFile(
-      `${guide.userId}-student-id.png`,
+      `${parsed.data.guideId}-student-id.png`,
       parsed.data.studentIdImage,
     );
     const selfiePath = savePrivateKycFile(
-      `${guide.userId}-selfie.png`,
+      `${parsed.data.guideId}-selfie.png`,
       parsed.data.selfieImage,
     );
 
     const simulatedMatchScore = Number((89 + Math.random() * 9).toFixed(1));
     const request = {
       id: `ver-${crypto.randomUUID().slice(0, 8)}`,
-      guideId: guide.userId,
-      guideName: guide.fullName,
-      collegeName: guide.collegeName,
+      guideId: guide?.userId || parsed.data.guideId,
+      guideName: guide?.fullName || parsed.data.guideName || 'Student Guide',
+      collegeName: guide?.collegeName || parsed.data.collegeName || 'Verified College',
       studentIdStoragePath: studentIdPath,
       selfieStoragePath: selfiePath,
       simulatedMatchScore,
@@ -693,8 +697,10 @@ async function bootstrapServer() {
       reviewedAt: null,
     };
 
-    state.verificationRequests.unshift(request);
-    writeState(state);
+    if (guide) {
+      state.verificationRequests.unshift(request);
+      writeState(state);
+    }
     return res.status(201).json({ request });
   });
 
@@ -737,6 +743,83 @@ async function bootstrapServer() {
     guide.intros.push(intro);
     writeState(state);
     return res.json({ intro, intros: guide.intros });
+  });
+
+  app.post('/api/guide/media', (req, res) => {
+    const schema = z.object({
+      guideId: z.string().min(1),
+      languageName: z.string().min(2).optional(),
+      photoDataUrl: z.string().optional(),
+      videoDataUrl: z.string().optional(),
+      videoUrl: z.string().nullable().optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid media payload' });
+    }
+    const state = readState();
+    const guide = state.guides.find((g) => g.userId === parsed.data.guideId);
+
+    let savedPhotoUrl: string | undefined;
+    if (parsed.data.photoDataUrl) {
+      const savedPhoto = savePublicGuideMediaFile(parsed.data.guideId, 'photo', parsed.data.photoDataUrl);
+      if (!savedPhoto) {
+        return res.status(400).json({ error: 'Invalid photo format. Upload PNG, JPG, or WEBP.' });
+      }
+      savedPhotoUrl = savedPhoto;
+      if (guide) guide.photoUrl = savedPhoto;
+    }
+
+    let nextVideoUrl = parsed.data.videoUrl ?? undefined;
+    if (parsed.data.videoDataUrl) {
+      const savedVideo = savePublicGuideMediaFile(parsed.data.guideId, 'video', parsed.data.videoDataUrl);
+      if (!savedVideo) {
+        return res.status(400).json({ error: 'Invalid video format. Upload MP4 or WEBM.' });
+      }
+      nextVideoUrl = savedVideo;
+    }
+
+    if (guide && nextVideoUrl !== undefined) {
+      const targetLang = parsed.data.languageName || guide.languages[0]?.languageName || 'English';
+      const existingIntro =
+        guide.intros.find((i) => i.languageName === targetLang && i.origin === 'guide_written') ||
+        guide.intros.find((i) => i.origin === 'guide_written');
+      if (existingIntro) {
+        existingIntro.videoUrl = nextVideoUrl;
+      } else {
+        guide.intros.push({
+          id: `intro-${crypto.randomUUID().slice(0, 8)}`,
+          guideId: guide.userId,
+          languageCode: targetLang.slice(0, 2).toLowerCase(),
+          languageName: targetLang,
+          introText: `Verified ${guide.homeCity} student companion fluent in ${targetLang}.`,
+          videoUrl: nextVideoUrl,
+          origin: 'guide_written',
+          sourceLanguage: null,
+          createdAt: new Date().toISOString(),
+        });
+      }
+    }
+
+    if (guide) {
+      writeState(state);
+    }
+    return res.json({
+      guide: guide ?? null,
+      photoUrl: savedPhotoUrl ?? null,
+      videoUrl: nextVideoUrl ?? null,
+      languageName: parsed.data.languageName ?? 'English',
+    });
+  });
+
+  app.get('/api/public-media/:filename', (req, res) => {
+    const resolved = resolvePublicGuideMediaFile(req.params.filename);
+    if (!resolved) {
+      return res.status(404).json({ error: 'Media file not found' });
+    }
+    res.setHeader('Content-Type', resolved.contentType);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.sendFile(resolved.absPath);
   });
 
   app.patch('/api/guide/availability', (req, res) => {
@@ -896,13 +979,21 @@ async function bootstrapServer() {
       tripId: z.string().min(1),
       dayNumber: z.number().int().min(1),
       feedback: z.string().optional(),
+      tripSnapshot: z.any().optional(),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ error: 'Invalid regenerate request' });
     }
     const state = readState();
-    const trip = state.trips.find((t) => t.id === parsed.data.tripId);
+    const stateTrip = state.trips.find((t) => t.id === parsed.data.tripId);
+    const snapshot =
+      parsed.data.tripSnapshot &&
+      typeof parsed.data.tripSnapshot === 'object' &&
+      Array.isArray(parsed.data.tripSnapshot.days)
+        ? (parsed.data.tripSnapshot as TripPlan)
+        : undefined;
+    const trip = stateTrip || snapshot;
     if (!trip) {
       return res.status(404).json({ error: 'Trip not found' });
     }
@@ -956,7 +1047,9 @@ async function bootstrapServer() {
       trip.computedTotalInr = budgetResult.computedTotalInr;
       trip.overBudget = budgetResult.overBudget;
 
-      writeState(state);
+      if (stateTrip) {
+        writeState(state);
+      }
       return res.json({ trip, budget: budgetResult });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to regenerate day with Gemini.';
@@ -1048,9 +1141,6 @@ async function bootstrapServer() {
 
     const state = readState();
     const guide = state.guides.find((g) => g.userId === parsed.data.guideId);
-    if (!guide) {
-      return res.status(404).json({ error: 'Guide not found' });
-    }
 
     try {
       const translated = await translateGuideIntroWithGemini({
@@ -1061,7 +1151,7 @@ async function bootstrapServer() {
 
       const intro = {
         id: `intro-ai-${crypto.randomUUID().slice(0, 8)}`,
-        guideId: guide.userId,
+        guideId: guide?.userId || parsed.data.guideId,
         languageCode: parsed.data.targetLanguage.slice(0, 2).toLowerCase(),
         languageName: parsed.data.targetLanguage,
         introText: translated,
@@ -1071,12 +1161,14 @@ async function bootstrapServer() {
         createdAt: new Date().toISOString(),
       };
 
-      guide.intros = guide.intros.filter(
-        (i) => !(i.languageName === intro.languageName && i.origin === 'ai_translated_unverified'),
-      );
-      guide.intros.push(intro);
-      writeState(state);
-      return res.json({ intro, intros: guide.intros });
+      if (guide) {
+        guide.intros = guide.intros.filter(
+          (i) => !(i.languageName === intro.languageName && i.origin === 'ai_translated_unverified'),
+        );
+        guide.intros.push(intro);
+        writeState(state);
+      }
+      return res.json({ intro, intros: guide ? guide.intros : [intro] });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Translation failed.';
       return res.status(502).json({ error: msg });
@@ -1131,14 +1223,16 @@ async function bootstrapServer() {
     const requesterId = req.header('x-sushachaar-user-id');
     const state = readState();
     const reqItem = state.verificationRequests.find((v) => v.id === req.params.id);
-    if (!reqItem) {
+    const fallbackIdPath = typeof req.query.studentIdStoragePath === 'string' ? req.query.studentIdStoragePath : '';
+    const fallbackSelfiePath = typeof req.query.selfieStoragePath === 'string' ? req.query.selfieStoragePath : '';
+    if (!reqItem && !(fallbackIdPath && fallbackSelfiePath)) {
       return res.status(404).json({ error: 'Verification request not found' });
     }
-    if (role !== 'admin' && requesterId !== reqItem.guideId) {
+    if (role !== 'admin' && reqItem && requesterId !== reqItem.guideId) {
       return res.status(403).json({ error: 'Forbidden: private verification media is restricted to owner and admin.' });
     }
-    const studentIdToken = mintSignedMediaToken(reqItem.studentIdStoragePath);
-    const selfieToken = mintSignedMediaToken(reqItem.selfieStoragePath);
+    const studentIdToken = mintSignedMediaToken(reqItem?.studentIdStoragePath || fallbackIdPath);
+    const selfieToken = mintSignedMediaToken(reqItem?.selfieStoragePath || fallbackSelfiePath);
     return res.json({
       studentIdSignedUrl: `/api/private-media/${studentIdToken}`,
       selfieSignedUrl: `/api/private-media/${selfieToken}`,

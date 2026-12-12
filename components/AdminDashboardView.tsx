@@ -1,6 +1,14 @@
+import type { User as FirebaseUser } from 'firebase/auth';
 import { Eye, Plus, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatApproxBundle } from '../lib/currency';
+import {
+  createExperiencePackInFirestore,
+  decideVerificationInFirestore,
+  fetchAdminCollectionsFromFirestore,
+  fetchPublicReviewsFromFirestore,
+  updateReportInFirestore,
+} from '../lib/firestoreData';
 import type {
   Booking,
   Destination,
@@ -27,7 +35,24 @@ interface ImpactStats {
   }>;
 }
 
-export function AdminDashboardView() {
+function mergeByKey<T>(primary: T[], secondary: T[], getKey: (item: T) => string): T[] {
+  const map = new Map<string, T>();
+  for (const item of secondary) map.set(getKey(item), item);
+  for (const item of primary) map.set(getKey(item), item);
+  return Array.from(map.values());
+}
+
+export function AdminDashboardView({
+  firebaseUser,
+  isFirebaseAdmin = false,
+  authReady = true,
+  onCatalogOrVerificationChanged,
+}: {
+  firebaseUser?: FirebaseUser | null;
+  isFirebaseAdmin?: boolean;
+  authReady?: boolean;
+  onCatalogOrVerificationChanged?: () => void;
+}) {
   const [tab, setTab] = useState<'impact' | 'verifications' | 'reports' | 'catalog'>('impact');
   const [impact, setImpact] = useState<ImpactStats | null>(null);
   const [guides, setGuides] = useState<GuideProfile[]>([]);
@@ -37,6 +62,8 @@ export function AdminDashboardView() {
   const [verRequests, setVerRequests] = useState<VerificationRequest[]>([]);
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [packs, setPacks] = useState<ExperiencePack[]>([]);
+  const [fsVerificationIds, setFsVerificationIds] = useState<Set<string>>(new Set());
+  const [fsReportIds, setFsReportIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -58,18 +85,89 @@ export function AdminDashboardView() {
   const [packMeet, setPackMeet] = useState('');
 
   async function loadOverview() {
+    if (!authReady) return;
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/overview');
-      const d = await res.json();
-      setImpact(d.impact);
-      setGuides(d.guides || []);
-      setBookings(d.bookings || []);
-      setReviews(d.reviews || []);
-      setReports(d.reports || []);
-      setVerRequests(d.verificationRequests || []);
-      setDestinations(d.destinations || []);
-      setPacks(d.experiencePacks || []);
+      const [d, fsData, fsReviews] = await Promise.all([
+        fetch('/api/admin/overview').then((r) => r.json()),
+        firebaseUser && isFirebaseAdmin
+          ? fetchAdminCollectionsFromFirestore().catch(() => null)
+          : Promise.resolve(null),
+        firebaseUser && isFirebaseAdmin
+          ? fetchPublicReviewsFromFirestore().catch(() => [] as Review[])
+          : Promise.resolve([] as Review[]),
+      ]);
+
+      const destList: Destination[] = d.destinations || [];
+      const mergedGuides: GuideProfile[] = fsData
+        ? mergeByKey(fsData.guides, (d.guides || []) as GuideProfile[], (g) => g.userId)
+        : ((d.guides || []) as GuideProfile[]);
+      const mergedBookings: Booking[] = fsData
+        ? mergeByKey(fsData.bookings, (d.bookings || []) as Booking[], (b) => b.id)
+        : ((d.bookings || []) as Booking[]);
+      const mergedReviews: Review[] = fsData
+        ? mergeByKey(fsReviews, (d.reviews || []) as Review[], (r) => r.id)
+        : ((d.reviews || []) as Review[]);
+      const mergedReports: SafetyReport[] = fsData
+        ? mergeByKey(fsData.reports, (d.reports || []) as SafetyReport[], (r) => r.id)
+        : ((d.reports || []) as SafetyReport[]);
+      const mergedVerifications: VerificationRequest[] = fsData
+        ? mergeByKey(
+            fsData.verificationRequests,
+            (d.verificationRequests || []) as VerificationRequest[],
+            (v) => v.id,
+          )
+        : ((d.verificationRequests || []) as VerificationRequest[]);
+      const mergedPacks: ExperiencePack[] = fsData
+        ? mergeByKey(
+            fsData.experiencePacks,
+            (d.experiencePacks || []) as ExperiencePack[],
+            (p) => p.id,
+          )
+        : ((d.experiencePacks || []) as ExperiencePack[]);
+
+      setFsVerificationIds(new Set(fsData?.verificationRequests.map((v) => v.id) || []));
+      setFsReportIds(new Set(fsData?.reports.map((r) => r.id) || []));
+
+      if (fsData) {
+        const uniqueLangs = new Set<string>();
+        mergedGuides.forEach((g) => g.languages.forEach((l) => uniqueLangs.add(l.languageName)));
+        const fsCompletedEarnings = fsData.bookings
+          .filter((b) => b.status === 'completed')
+          .reduce((s, b) => s + b.guideFeeInr, 0);
+        const fsCompletedCount = fsData.bookings.filter((b) => b.status === 'completed').length;
+        const rated = mergedGuides.filter((g) => g.avgRating > 0);
+        const avgRating =
+          rated.length > 0
+            ? Number((rated.reduce((s, g) => s + g.avgRating, 0) / rated.length).toFixed(2))
+            : d.impact.averageRating;
+        setImpact({
+          studentsEarningCount:
+            (d.impact?.studentsEarningCount || 0) +
+            new Set(fsData.bookings.filter((b) => b.status === 'completed').map((b) => b.guideId)).size,
+          totalStudentEarningsInr: (d.impact?.totalStudentEarningsInr || 0) + fsCompletedEarnings,
+          languagesOfferedCount: uniqueLangs.size,
+          languagesOffered: Array.from(uniqueLangs),
+          tripsCompleted: (d.impact?.tripsCompleted || 0) + fsCompletedCount,
+          averageRating: avgRating,
+          destinationDemand: destList.map((dest) => ({
+            destinationId: dest.id,
+            name: dest.name,
+            bookingsCount: mergedBookings.filter((b) => b.destinationId === dest.id).length,
+            guidesCount: mergedGuides.filter((g) => g.destinationId === dest.id).length,
+          })),
+        });
+      } else {
+        setImpact(d.impact);
+      }
+
+      setGuides(mergedGuides);
+      setBookings(mergedBookings);
+      setReviews(mergedReviews);
+      setReports(mergedReports);
+      setVerRequests(mergedVerifications);
+      setDestinations(destList);
+      setPacks(mergedPacks);
     } finally {
       setLoading(false);
     }
@@ -77,15 +175,16 @@ export function AdminDashboardView() {
 
   useEffect(() => {
     loadOverview();
-  }, []);
+  }, [authReady, firebaseUser?.uid, isFirebaseAdmin]);
 
   async function inspectPrivateMedia(vr: VerificationRequest) {
     setInspectReq(vr);
     setSignedUrls(null);
-    const res = await fetch(`/api/admin/verifications/${vr.id}/signed-media`, {
+    const qs = `?studentIdStoragePath=${encodeURIComponent(vr.studentIdStoragePath)}&selfieStoragePath=${encodeURIComponent(vr.selfieStoragePath)}`;
+    const res = await fetch(`/api/admin/verifications/${encodeURIComponent(vr.id)}/signed-media${qs}`, {
       headers: {
         'x-sushachaar-role': 'admin',
-        'x-sushachaar-user-id': 'user-admin-demo',
+        'x-sushachaar-user-id': firebaseUser?.uid || 'user-admin-demo',
       },
     });
     if (res.ok) {
@@ -99,13 +198,39 @@ export function AdminDashboardView() {
     action: 'approved' | 'rejected' | 'resubmit_requested',
   ) {
     setNotice(null);
+    if ((action === 'rejected' || action === 'resubmit_requested') && !rejectionReason.trim()) {
+      setNotice('Please include a clear reason for rejection or resubmission.');
+      return;
+    }
+
+    if (firebaseUser && isFirebaseAdmin && fsVerificationIds.has(id)) {
+      const vr = verRequests.find((v) => v.id === id);
+      if (vr) {
+        const ok = await decideVerificationInFirestore(
+          firebaseUser.uid,
+          vr,
+          action,
+          action === 'approved' ? null : rejectionReason.trim(),
+        );
+        if (ok) {
+          setNotice(`Verification updated to ${action} in Cloud Database.`);
+          setInspectReq(null);
+          setSignedUrls(null);
+          setRejectionReason('');
+          await loadOverview();
+          onCatalogOrVerificationChanged?.();
+          return;
+        }
+      }
+    }
+
     const res = await fetch(`/api/admin/verifications/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         action,
         rejectionReason: action === 'approved' ? null : rejectionReason,
-        adminReviewerId: 'user-admin-demo',
+        adminReviewerId: firebaseUser?.uid || 'user-admin-demo',
       }),
     });
     const d = await res.json();
@@ -115,12 +240,22 @@ export function AdminDashboardView() {
       setSignedUrls(null);
       setRejectionReason('');
       await loadOverview();
+      onCatalogOrVerificationChanged?.();
     } else {
       setNotice(d.error || 'Action failed.');
     }
   }
 
   async function handleUpdateReport(id: string, status: 'investigating' | 'resolved') {
+    if (firebaseUser && isFirebaseAdmin && fsReportIds.has(id)) {
+      const ok = await updateReportInFirestore(id, status, `Reviewed by Admin (${status})`);
+      if (ok) {
+        setNotice(`Report marked ${status} in Cloud Database.`);
+        await loadOverview();
+        return;
+      }
+    }
+
     const res = await fetch(`/api/admin/reports/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -134,6 +269,33 @@ export function AdminDashboardView() {
 
   async function handleCreatePack(e: React.FormEvent) {
     e.preventDefault();
+
+    if (firebaseUser && isFirebaseAdmin) {
+      const dest = destinations.find((d) => d.id === packDestId);
+      const newPack: ExperiencePack = {
+        id: `pack-${crypto.randomUUID().slice(0, 8)}`,
+        destinationId: packDestId,
+        title: packTitle.trim(),
+        description: packDesc.trim(),
+        durationHours: packHours,
+        basePriceInr: packPrice,
+        platformFeeInr: packFee,
+        meetingPointName: packMeet.trim(),
+        meetingLat: dest?.lat ?? 17.3616,
+        meetingLng: dest?.lng ?? 78.4747,
+        isLayoverFriendly: false,
+        isSample: false,
+      };
+      await createExperiencePackInFirestore(firebaseUser.uid, newPack);
+      setNotice('New Experience Pack published to Cloud Catalog.');
+      setPackTitle('');
+      setPackDesc('');
+      setPackMeet('');
+      await loadOverview();
+      onCatalogOrVerificationChanged?.();
+      return;
+    }
+
     const res = await fetch('/api/admin/catalog/pack', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -154,13 +316,14 @@ export function AdminDashboardView() {
       setPackDesc('');
       setPackMeet('');
       await loadOverview();
+      onCatalogOrVerificationChanged?.();
     }
   }
 
   if (loading || !impact) {
     return (
       <div className="max-w-7xl mx-auto px-4 py-12">
-        <div className="h-64 bg-[#FBECE0] rounded-2xl animate-pulse" />
+        <div className="h-64 bg-[#0C0C11] border border-[#24242F] rounded-2xl animate-pulse" />
       </div>
     );
   }
@@ -170,23 +333,23 @@ export function AdminDashboardView() {
   const openReportsCount = reports.filter((r) => r.status !== 'resolved').length;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8 sushachaar-reveal">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#431407]">
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#FAFAFA]">
             Admin Console & Impact Dashboard
           </h1>
-          <p className="text-sm text-[#6B3B22] mt-1">
+          <p className="text-sm text-[#A1A1B0] mt-1">
             Private student KYC review (signed URLs only), safety report triage, catalog management, and social impact metrics.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-1 p-1 bg-[#FBECE0] rounded-lg">
+        <div className="flex flex-wrap gap-1 p-1 bg-[#14141C] border border-[#24242F] rounded-lg">
           <button
             type="button"
             onClick={() => setTab('impact')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-md ${
-              tab === 'impact' ? 'bg-white text-[#9A3412]' : 'text-[#6B3B22]'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+              tab === 'impact' ? 'bg-[#1F1F2A] text-[#FB923C]' : 'text-[#A1A1B0] hover:text-[#FAFAFA]'
             }`}
           >
             Impact & Students
@@ -194,8 +357,8 @@ export function AdminDashboardView() {
           <button
             type="button"
             onClick={() => setTab('verifications')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-md ${
-              tab === 'verifications' ? 'bg-white text-[#9A3412]' : 'text-[#6B3B22]'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+              tab === 'verifications' ? 'bg-[#1F1F2A] text-[#FB923C]' : 'text-[#A1A1B0] hover:text-[#FAFAFA]'
             }`}
           >
             Verification Queue ({pendingCount})
@@ -203,8 +366,8 @@ export function AdminDashboardView() {
           <button
             type="button"
             onClick={() => setTab('reports')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-md ${
-              tab === 'reports' ? 'bg-white text-[#9A3412]' : 'text-[#6B3B22]'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+              tab === 'reports' ? 'bg-[#1F1F2A] text-[#FB923C]' : 'text-[#A1A1B0] hover:text-[#FAFAFA]'
             }`}
           >
             Reports ({openReportsCount})
@@ -212,8 +375,8 @@ export function AdminDashboardView() {
           <button
             type="button"
             onClick={() => setTab('catalog')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-md ${
-              tab === 'catalog' ? 'bg-white text-[#9A3412]' : 'text-[#6B3B22]'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+              tab === 'catalog' ? 'bg-[#1F1F2A] text-[#FB923C]' : 'text-[#A1A1B0] hover:text-[#FAFAFA]'
             }`}
           >
             Catalog & Bookings
@@ -222,7 +385,7 @@ export function AdminDashboardView() {
       </div>
 
       {notice && (
-        <div className="p-3.5 rounded-xl bg-[#FBECE0] border border-[#E9CEBA] text-sm text-[#431407]">
+        <div className="p-3.5 rounded-xl bg-[#14141C] border border-[#2C2C38] text-sm text-[#FAFAFA]">
           {notice}
         </div>
       )}
@@ -231,58 +394,58 @@ export function AdminDashboardView() {
         <div className="space-y-8">
           {/* Impact Panel */}
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-            <div className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-xl p-5">
-              <div className="text-xs text-[#854D32]">Students Earning</div>
-              <div className="text-2xl font-bold text-[#431407] mt-1 tabular-nums">
+            <div className="bg-[#0C0C11] border border-[#24242F] rounded-xl p-5">
+              <div className="text-xs text-[#A1A1B0]">Students Earning</div>
+              <div className="text-2xl font-bold text-[#FAFAFA] mt-1 tabular-nums">
                 {impact.studentsEarningCount}
               </div>
-              <div className="text-xs text-emerald-800 font-mono mt-1 tabular-nums">
+              <div className="text-xs text-emerald-400 font-mono mt-1 tabular-nums">
                 {earningsMoney.inrFormatted} earned
               </div>
             </div>
-            <div className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-xl p-5">
-              <div className="text-xs text-[#854D32]">Languages Offered</div>
-              <div className="text-2xl font-bold text-[#431407] mt-1 tabular-nums">
+            <div className="bg-[#0C0C11] border border-[#24242F] rounded-xl p-5">
+              <div className="text-xs text-[#A1A1B0]">Languages Offered</div>
+              <div className="text-2xl font-bold text-[#FAFAFA] mt-1 tabular-nums">
                 {impact.languagesOfferedCount}
               </div>
-              <div className="text-[11px] text-[#854D32] mt-1 truncate">
+              <div className="text-[11px] text-[#A1A1B0] mt-1 truncate">
                 {impact.languagesOffered.join(', ')}
               </div>
             </div>
-            <div className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-xl p-5">
-              <div className="text-xs text-[#854D32]">Trips Completed</div>
-              <div className="text-2xl font-bold text-[#431407] mt-1 tabular-nums">
+            <div className="bg-[#0C0C11] border border-[#24242F] rounded-xl p-5">
+              <div className="text-xs text-[#A1A1B0]">Trips Completed</div>
+              <div className="text-2xl font-bold text-[#FAFAFA] mt-1 tabular-nums">
                 {impact.tripsCompleted}
               </div>
             </div>
-            <div className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-xl p-5">
-              <div className="text-xs text-[#854D32]">Average Rating</div>
-              <div className="text-2xl font-bold text-[#431407] mt-1 tabular-nums">
+            <div className="bg-[#0C0C11] border border-[#24242F] rounded-xl p-5">
+              <div className="text-xs text-[#A1A1B0]">Average Rating</div>
+              <div className="text-2xl font-bold text-[#FAFAFA] mt-1 tabular-nums">
                 {impact.averageRating} / 5
               </div>
             </div>
-            <div className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-xl p-5">
-              <div className="text-xs text-[#854D32]">Active Sample Guides</div>
-              <div className="text-2xl font-bold text-[#431407] mt-1 tabular-nums">
+            <div className="bg-[#0C0C11] border border-[#24242F] rounded-xl p-5">
+              <div className="text-xs text-[#A1A1B0]">Active Sample Guides</div>
+              <div className="text-2xl font-bold text-[#FAFAFA] mt-1 tabular-nums">
                 {guides.length}
               </div>
             </div>
           </div>
 
           {/* Destination Demand */}
-          <div className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-2xl p-6 space-y-4">
-            <h2 className="text-lg font-bold text-[#431407]">Destination Demand & Guide Supply</h2>
+          <div className="bg-[#0C0C11] border border-[#24242F] rounded-2xl p-6 space-y-4">
+            <h2 className="text-lg font-bold text-[#FAFAFA]">Destination Demand & Guide Supply</h2>
             <div className="space-y-3">
               {impact.destinationDemand.map((d) => (
                 <div key={d.destinationId} className="grid grid-cols-12 items-center gap-4 text-xs">
-                  <div className="col-span-3 font-semibold text-[#431407]">{d.name}</div>
-                  <div className="col-span-6 h-2.5 bg-[#FBECE0] rounded-full overflow-hidden">
+                  <div className="col-span-3 font-semibold text-[#FAFAFA]">{d.name}</div>
+                  <div className="col-span-6 h-2.5 bg-[#161620] rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-[#EA580C] to-[#9A3412]"
+                      className="h-full bg-gradient-to-r from-[#EA580C] to-[#FB923C]"
                       style={{ width: `${Math.min(100, Math.max(12, d.guidesCount * 20))}%` }}
                     />
                   </div>
-                  <div className="col-span-3 text-right font-mono text-[#6B3B22] tabular-nums">
+                  <div className="col-span-3 text-right font-mono text-[#A1A1B0] tabular-nums">
                     {d.guidesCount} guides · {d.bookingsCount} trips
                   </div>
                 </div>
@@ -291,13 +454,13 @@ export function AdminDashboardView() {
           </div>
 
           {/* Student List Table */}
-          <div className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#E9CEBA]">
-              <h2 className="text-lg font-bold text-[#431407]">Registered Student Guides</h2>
+          <div className="bg-[#0C0C11] border border-[#24242F] rounded-2xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#24242F]">
+              <h2 className="text-lg font-bold text-[#FAFAFA]">Registered Student Guides</h2>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#FFF7F0] border-b border-[#E9CEBA] text-[#6B3B22]">
+                <thead className="bg-[#121218] border-b border-[#24242F] text-[#A1A1B0]">
                   <tr>
                     <th className="py-3 px-4 font-semibold">Student</th>
                     <th className="py-3 px-4 font-semibold">College</th>
@@ -307,17 +470,17 @@ export function AdminDashboardView() {
                     <th className="py-3 px-4 font-semibold text-right">Rate (INR)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E9CEBA]">
+                <tbody className="divide-y divide-[#24242F]">
                   {guides.map((g) => (
-                    <tr key={g.userId} className="hover:bg-[#FFF7F0]">
-                      <td className="py-2.5 px-4 font-semibold text-[#431407]">{g.fullName}</td>
-                      <td className="py-2.5 px-4 text-[#6B3B22]">{g.collegeName}</td>
-                      <td className="py-2.5 px-4 text-[#6B3B22]">{g.homeCity}</td>
+                    <tr key={g.userId} className="hover:bg-[#14141C] transition-colors">
+                      <td className="py-2.5 px-4 font-semibold text-[#FAFAFA]">{g.fullName}</td>
+                      <td className="py-2.5 px-4 text-[#D4D4DC]">{g.collegeName}</td>
+                      <td className="py-2.5 px-4 text-[#D4D4DC]">{g.homeCity}</td>
                       <td className="py-2.5 px-4">
                         <VerificationStatusText level={g.verificationLevel} badge={g.verificationBadge} />
                       </td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums">{g.completedTripsCount}</td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums">₹{g.pricePerDayInr}</td>
+                      <td className="py-2.5 px-4 text-right font-mono text-[#D4D4DC] tabular-nums">{g.completedTripsCount}</td>
+                      <td className="py-2.5 px-4 text-right font-mono text-[#FB923C] tabular-nums">₹{g.pricePerDayInr}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -330,24 +493,24 @@ export function AdminDashboardView() {
       {tab === 'verifications' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-6 space-y-3">
-            <h2 className="text-lg font-bold text-[#431407]">
+            <h2 className="text-lg font-bold text-[#FAFAFA]">
               Private Student Verification Queue
             </h2>
             {verRequests.map((vr) => (
               <div
                 key={vr.id}
-                className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-xl p-4 flex items-center justify-between gap-4"
+                className="bg-[#0C0C11] border border-[#24242F] rounded-xl p-4 flex items-center justify-between gap-4"
               >
                 <div>
-                  <div className="text-xs text-[#854D32] uppercase font-semibold">{vr.status}</div>
-                  <div className="text-sm font-bold text-[#431407]">{vr.guideName}</div>
-                  <div className="text-xs text-[#6B3B22]">{vr.collegeName}</div>
-                  <div className="text-[11px] text-[#9A3412] mt-1">{vr.simulatedMatchLabel}</div>
+                  <div className="text-xs text-[#A1A1B0] uppercase font-semibold">{vr.status}</div>
+                  <div className="text-sm font-bold text-[#FAFAFA]">{vr.guideName}</div>
+                  <div className="text-xs text-[#D4D4DC]">{vr.collegeName}</div>
+                  <div className="text-[11px] text-[#FB923C] mt-1">{vr.simulatedMatchLabel}</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => inspectPrivateMedia(vr)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#9A3412] hover:bg-[#7C2D12] text-white text-xs font-semibold shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs font-semibold shrink-0 transition-colors"
                 >
                   <Eye className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Inspect Private Docs</span>
@@ -358,48 +521,48 @@ export function AdminDashboardView() {
 
           <div className="lg:col-span-6">
             {!inspectReq ? (
-              <div className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-2xl p-8 text-center text-sm text-[#854D32]">
+              <div className="bg-[#0C0C11] border border-[#24242F] rounded-2xl p-8 text-center text-sm text-[#A1A1B0]">
                 Select a verification submission to generate time-limited signed URLs and review private student ID & selfie images.
               </div>
             ) : (
-              <div className="bg-[#FFFDFB] border border-[#9A3412] rounded-2xl p-6 space-y-4">
-                <div className="flex items-center gap-2 text-[#431407]">
-                  <ShieldCheck className="w-5 h-5 text-[#EA580C]" aria-hidden="true" />
+              <div className="bg-[#0C0C11] border border-[#EA580C] rounded-2xl p-6 space-y-4">
+                <div className="flex items-center gap-2 text-[#FAFAFA]">
+                  <ShieldCheck className="w-5 h-5 text-[#FB923C]" aria-hidden="true" />
                   <h3 className="text-lg font-bold">
                     Private Review: {inspectReq.guideName}
                   </h3>
                 </div>
-                <p className="text-xs text-[#6B3B22]">{inspectReq.simulatedMatchLabel}</p>
+                <p className="text-xs text-[#D4D4DC]">{inspectReq.simulatedMatchLabel}</p>
 
                 {signedUrls ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="border border-[#E9CEBA] rounded-xl p-2 bg-[#FFF7F0]">
-                      <div className="text-[11px] font-semibold text-[#6B3B22] mb-1">
+                    <div className="border border-[#24242F] rounded-xl p-2 bg-[#14141C]">
+                      <div className="text-[11px] font-semibold text-[#D4D4DC] mb-1">
                         Student ID (Signed URL)
                       </div>
                       <img
                         src={signedUrls.studentIdSignedUrl}
                         alt="Student ID private document"
-                        className="w-full rounded-lg border border-[#E9CEBA]"
+                        className="w-full rounded-lg border border-[#2C2C38]"
                       />
                     </div>
-                    <div className="border border-[#E9CEBA] rounded-xl p-2 bg-[#FFF7F0]">
-                      <div className="text-[11px] font-semibold text-[#6B3B22] mb-1">
+                    <div className="border border-[#24242F] rounded-xl p-2 bg-[#14141C]">
+                      <div className="text-[11px] font-semibold text-[#D4D4DC] mb-1">
                         Live Selfie (Signed URL)
                       </div>
                       <img
                         src={signedUrls.selfieSignedUrl}
                         alt="Live selfie private document"
-                        className="w-full rounded-lg border border-[#E9CEBA]"
+                        className="w-full rounded-lg border border-[#2C2C38]"
                       />
                     </div>
                   </div>
                 ) : (
-                  <div className="h-32 bg-[#FBECE0] rounded-xl animate-pulse" />
+                  <div className="h-32 bg-[#14141C] border border-[#24242F] rounded-xl animate-pulse" />
                 )}
 
                 <div>
-                  <label className="block text-xs font-medium text-[#4A2515] mb-1">
+                  <label className="block text-xs font-medium text-[#D4D4DC] mb-1">
                     Reason (required if rejecting or requesting resubmission)
                   </label>
                   <input
@@ -407,7 +570,7 @@ export function AdminDashboardView() {
                     value={rejectionReason}
                     onChange={(e) => setRejectionReason(e.target.value)}
                     placeholder="e.g., College ID expiry date blurry — please retake"
-                    className="w-full h-10 px-3 text-xs bg-[#FFF7F0] border border-[#E9CEBA] rounded-lg"
+                    className="w-full h-10 px-3 text-xs bg-[#14141C] border border-[#2C2C38] text-[#FAFAFA] placeholder:text-[#6E6E80] rounded-lg focus:outline-none focus:border-[#EA580C]"
                   />
                 </div>
 
@@ -415,21 +578,21 @@ export function AdminDashboardView() {
                   <button
                     type="button"
                     onClick={() => handleVerificationDecision(inspectReq.id, 'approved')}
-                    className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+                    className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold transition-colors"
                   >
                     Approve Level 2 Verified
                   </button>
                   <button
                     type="button"
                     onClick={() => handleVerificationDecision(inspectReq.id, 'resubmit_requested')}
-                    className="px-4 py-2 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold"
+                    className="px-4 py-2 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs font-semibold transition-colors"
                   >
                     Request Resubmission
                   </button>
                   <button
                     type="button"
                     onClick={() => handleVerificationDecision(inspectReq.id, 'rejected')}
-                    className="px-4 py-2 rounded-lg bg-red-700 text-white text-xs font-semibold"
+                    className="px-4 py-2 rounded-lg bg-red-700 hover:bg-red-600 text-white text-xs font-semibold transition-colors"
                   >
                     Reject
                   </button>
@@ -442,29 +605,29 @@ export function AdminDashboardView() {
 
       {tab === 'reports' && (
         <div className="space-y-4">
-          <h2 className="text-lg font-bold text-[#431407]">
+          <h2 className="text-lg font-bold text-[#FAFAFA]">
             Safety Reports & Complaints ({reports.length})
           </h2>
           {reports.map((rep) => (
             <div
               key={rep.id}
-              className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4"
+              className="bg-[#0C0C11] border border-[#24242F] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4"
             >
               <div>
-                <div className="text-xs text-[#854D32] uppercase font-semibold">
+                <div className="text-xs text-[#A1A1B0] uppercase font-semibold">
                   {rep.status} · {rep.category}
                 </div>
-                <div className="text-sm font-bold text-[#431407] mt-0.5">
+                <div className="text-sm font-bold text-[#FAFAFA] mt-0.5">
                   {rep.reporterName} reported {rep.reportedUserName}
                 </div>
-                <p className="text-xs text-[#6B3B22] mt-1">{rep.description}</p>
+                <p className="text-xs text-[#D4D4DC] mt-1">{rep.description}</p>
               </div>
               <div className="flex gap-2">
                 {rep.status !== 'investigating' && rep.status !== 'resolved' && (
                   <button
                     type="button"
                     onClick={() => handleUpdateReport(rep.id, 'investigating')}
-                    className="px-3 py-1.5 rounded-lg border border-[#E9CEBA] text-xs font-semibold text-[#4A2515]"
+                    className="px-3 py-1.5 rounded-lg bg-[#181822] border border-[#2C2C38] hover:border-[#FB923C] text-xs font-semibold text-[#FAFAFA] transition-colors"
                   >
                     Investigate
                   </button>
@@ -473,7 +636,7 @@ export function AdminDashboardView() {
                   <button
                     type="button"
                     onClick={() => handleUpdateReport(rep.id, 'resolved')}
-                    className="px-3 py-1.5 rounded-lg bg-[#9A3412] hover:bg-[#7C2D12] text-white text-xs font-semibold"
+                    className="px-3 py-1.5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs font-semibold transition-colors"
                   >
                     Mark Resolved
                   </button>
@@ -488,22 +651,45 @@ export function AdminDashboardView() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <form
             onSubmit={handleCreatePack}
-            className="lg:col-span-5 bg-[#FFFDFB] border border-[#E9CEBA] rounded-2xl p-6 space-y-3"
+            className="lg:col-span-5 bg-[#0C0C11] border border-[#24242F] rounded-2xl p-6 space-y-3"
           >
-            <h2 className="text-lg font-bold text-[#431407] flex items-center gap-1.5">
-              <Plus className="w-4 h-4 text-[#EA580C]" />
+            <h2 className="text-lg font-bold text-[#FAFAFA] flex items-center gap-1.5">
+              <Plus className="w-4 h-4 text-[#FB923C]" />
               <span>Add Experience Pack</span>
             </h2>
             <select
               value={packDestId}
               onChange={(e) => setPackDestId(e.target.value)}
-              className="w-full h-10 px-3 text-sm border border-[#E9CEBA] rounded-lg bg-[#FFF7F0]"
+              className="w-full h-10 px-3 text-sm bg-[#14141C] border border-[#2C2C38] text-[#FAFAFA] rounded-lg focus:outline-none focus:border-[#EA580C]"
             >
-              {destinations.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
+              {destinations.some((d) => d.cityTier === 'minor') ? (
+                <>
+                  <optgroup label="Major Cities">
+                    {destinations
+                      .filter((d) => d.cityTier !== 'minor')
+                      .map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                  </optgroup>
+                  <optgroup label="Minor Cities &amp; Towns">
+                    {destinations
+                      .filter((d) => d.cityTier === 'minor')
+                      .map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                  </optgroup>
+                </>
+              ) : (
+                destinations.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))
+              )}
             </select>
             <input
               type="text"
@@ -511,7 +697,7 @@ export function AdminDashboardView() {
               placeholder="Pack title"
               value={packTitle}
               onChange={(e) => setPackTitle(e.target.value)}
-              className="w-full h-10 px-3 text-sm bg-[#FFF7F0] border border-[#E9CEBA] rounded-lg"
+              className="w-full h-10 px-3 text-sm bg-[#14141C] border border-[#2C2C38] text-[#FAFAFA] placeholder:text-[#6E6E80] rounded-lg focus:outline-none focus:border-[#EA580C]"
             />
             <textarea
               required
@@ -519,7 +705,7 @@ export function AdminDashboardView() {
               placeholder="Description"
               value={packDesc}
               onChange={(e) => setPackDesc(e.target.value)}
-              className="w-full p-3 text-sm bg-[#FFF7F0] border border-[#E9CEBA] rounded-lg"
+              className="w-full p-3 text-sm bg-[#14141C] border border-[#2C2C38] text-[#FAFAFA] placeholder:text-[#6E6E80] rounded-lg focus:outline-none focus:border-[#EA580C]"
             />
             <div className="grid grid-cols-3 gap-2">
               <input
@@ -527,21 +713,21 @@ export function AdminDashboardView() {
                 value={packHours}
                 onChange={(e) => setPackHours(Number(e.target.value) || 4)}
                 placeholder="Hours"
-                className="h-10 px-3 text-sm bg-[#FFF7F0] border border-[#E9CEBA] rounded-lg tabular-nums"
+                className="h-10 px-3 text-sm bg-[#14141C] border border-[#2C2C38] text-[#FAFAFA] rounded-lg tabular-nums focus:outline-none focus:border-[#EA580C]"
               />
               <input
                 type="number"
                 value={packPrice}
                 onChange={(e) => setPackPrice(Number(e.target.value) || 1000)}
                 placeholder="Base INR"
-                className="h-10 px-3 text-sm bg-[#FFF7F0] border border-[#E9CEBA] rounded-lg tabular-nums"
+                className="h-10 px-3 text-sm bg-[#14141C] border border-[#2C2C38] text-[#FAFAFA] rounded-lg tabular-nums focus:outline-none focus:border-[#EA580C]"
               />
               <input
                 type="number"
                 value={packFee}
                 onChange={(e) => setPackFee(Number(e.target.value) || 120)}
                 placeholder="Fee INR"
-                className="h-10 px-3 text-sm bg-[#FFF7F0] border border-[#E9CEBA] rounded-lg tabular-nums"
+                className="h-10 px-3 text-sm bg-[#14141C] border border-[#2C2C38] text-[#FAFAFA] rounded-lg tabular-nums focus:outline-none focus:border-[#EA580C]"
               />
             </div>
             <input
@@ -550,39 +736,39 @@ export function AdminDashboardView() {
               placeholder="Public meeting landmark"
               value={packMeet}
               onChange={(e) => setPackMeet(e.target.value)}
-              className="w-full h-10 px-3 text-sm bg-[#FFF7F0] border border-[#E9CEBA] rounded-lg"
+              className="w-full h-10 px-3 text-sm bg-[#14141C] border border-[#2C2C38] text-[#FAFAFA] placeholder:text-[#6E6E80] rounded-lg focus:outline-none focus:border-[#EA580C]"
             />
             <button
               type="submit"
-              className="w-full py-2.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold"
+              className="w-full py-2.5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs font-semibold transition-colors"
             >
               Publish Experience Pack
             </button>
           </form>
 
           <div className="lg:col-span-7 space-y-4">
-            <div className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-2xl p-6 space-y-3">
-              <h2 className="text-lg font-bold text-[#431407]">
+            <div className="bg-[#0C0C11] border border-[#24242F] rounded-2xl p-6 space-y-3">
+              <h2 className="text-lg font-bold text-[#FAFAFA]">
                 Recent Bookings ({bookings.length}) · Reviews ({reviews.length})
               </h2>
               <div className="space-y-2 max-h-64 overflow-y-auto">
                 {bookings.map((b) => (
-                  <div key={b.id} className="p-3 rounded-lg bg-[#FFF7F0] border border-[#E9CEBA] text-xs flex justify-between">
-                    <span>
-                      <strong>{b.travelerName}</strong> → {b.guideName} ({b.destinationName})
+                  <div key={b.id} className="p-3 rounded-lg bg-[#14141C] border border-[#24242F] text-xs flex justify-between gap-3">
+                    <span className="text-[#D4D4DC]">
+                      <strong className="text-[#FAFAFA]">{b.travelerName}</strong> → {b.guideName} ({b.destinationName})
                     </span>
-                    <span className="font-mono font-semibold uppercase text-[#9A3412]">{b.status} · ₹{b.totalInr}</span>
+                    <span className="font-mono font-semibold uppercase text-[#FB923C] shrink-0">{b.status} · ₹{b.totalInr}</span>
                   </div>
                 ))}
               </div>
             </div>
-            <div className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-2xl p-6 space-y-2">
-              <h3 className="text-base font-bold text-[#431407]">Active Experience Packs ({packs.length})</h3>
+            <div className="bg-[#0C0C11] border border-[#24242F] rounded-2xl p-6 space-y-2">
+              <h3 className="text-base font-bold text-[#FAFAFA]">Active Experience Packs ({packs.length})</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 {packs.map((p) => (
-                  <div key={p.id} className="p-3 rounded-lg bg-[#FFF7F0] border border-[#E9CEBA]">
-                    <div className="font-semibold text-[#431407]">{p.title}</div>
-                    <div className="text-[#854D32] font-mono">₹{p.basePriceInr + p.platformFeeInr}</div>
+                  <div key={p.id} className="p-3 rounded-lg bg-[#14141C] border border-[#24242F]">
+                    <div className="font-semibold text-[#FAFAFA]">{p.title}</div>
+                    <div className="text-[#A1A1B0] font-mono">₹{p.basePriceInr + p.platformFeeInr}</div>
                   </div>
                 ))}
               </div>

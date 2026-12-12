@@ -1,0 +1,718 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'sharathkumarkankata@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isValidTravelerType(t) {
+      return t in ['general', 'international', 'domestic', 'nri', 'pilgrim', 'family', 'solo_woman', 'senior', 'layover'];
+    }
+
+    function isValidDietary(d) {
+      return d in ['veg', 'vegan', 'jain', 'halal', 'none'];
+    }
+
+    // --- VALIDATION BLUEPRINTS (Pillar 2: Never call existing() or diff() here) ---
+    function isValidUserPublic(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'role', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'role', 'photoURL', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100
+        && data.role in ['traveler', 'guide']
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'phone', 'nationality', 'uiLanguage',
+          'preferredGuideLanguage', 'travelerType', 'dietary',
+          'accessibilityNeeds', 'groupSize', 'travelPurpose', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'phone', 'nationality', 'uiLanguage',
+          'preferredGuideLanguage', 'travelerType', 'dietary',
+          'accessibilityNeeds', 'groupSize', 'travelPurpose', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 160
+        && data.phone is string && data.phone.size() <= 30
+        && data.nationality is string && data.nationality.size() <= 80
+        && data.uiLanguage in ['en', 'te', 'hi']
+        && data.preferredGuideLanguage is string && data.preferredGuideLanguage.size() <= 40
+        && isValidTravelerType(data.travelerType)
+        && isValidDietary(data.dietary)
+        && data.accessibilityNeeds is string && data.accessibilityNeeds.size() <= 240
+        && data.groupSize is int && data.groupSize >= 1 && data.groupSize <= 20
+        && data.travelPurpose is string && data.travelPurpose.size() <= 200
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.grantedAt is timestamp;
+    }
+
+    function isValidGuideProfile(data) {
+      return data.keys().hasAll([
+          'userId', 'ownerUid', 'fullName', 'destinationId', 'homeCity', 'collegeName',
+          'ageConfirmed18Plus', 'avatarColor', 'photoUrl', 'verificationLevel',
+          'verificationBadge', 'expertise', 'pricePerDayInr', 'womenOnlyOption',
+          'seniorFriendly', 'wheelchairSupport', 'vegFoodKnowledge', 'pilgrimageExperience',
+          'codeOfConductAcceptedAt', 'avgRating', 'completedTripsCount', 'baseCityDisclosure',
+          'languages', 'intros', 'availability', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'ownerUid', 'fullName', 'destinationId', 'homeCity', 'collegeName',
+          'ageConfirmed18Plus', 'avatarColor', 'photoUrl', 'verificationLevel',
+          'verificationBadge', 'expertise', 'pricePerDayInr', 'womenOnlyOption',
+          'seniorFriendly', 'wheelchairSupport', 'vegFoodKnowledge', 'pilgrimageExperience',
+          'codeOfConductAcceptedAt', 'avgRating', 'completedTripsCount', 'baseCityDisclosure',
+          'languages', 'intros', 'availability', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && isValidId(data.ownerUid)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && isValidId(data.destinationId)
+        && data.homeCity is string && data.homeCity.size() >= 2 && data.homeCity.size() <= 80
+        && data.collegeName is string && data.collegeName.size() >= 2 && data.collegeName.size() <= 140
+        && data.ageConfirmed18Plus == true
+        && data.avatarColor is string && data.avatarColor.size() >= 3 && data.avatarColor.size() <= 20
+        && data.photoUrl is string && data.photoUrl.size() <= 500
+        && data.verificationLevel is int && data.verificationLevel >= 1 && data.verificationLevel <= 3
+        && data.verificationBadge in ['basic', 'verified', 'trusted']
+        && data.expertise is list && data.expertise.size() >= 1 && data.expertise.size() <= 10 && data.expertise[0] is string
+        && data.pricePerDayInr is int && data.pricePerDayInr >= 400 && data.pricePerDayInr <= 10000
+        && data.womenOnlyOption is bool
+        && data.seniorFriendly is bool
+        && data.wheelchairSupport is bool
+        && data.vegFoodKnowledge is bool
+        && data.pilgrimageExperience is bool
+        && data.codeOfConductAcceptedAt is string && data.codeOfConductAcceptedAt.size() <= 40
+        && data.avgRating is number && data.avgRating >= 0 && data.avgRating <= 5
+        && data.completedTripsCount is int && data.completedTripsCount >= 0 && data.completedTripsCount <= 10000
+        && data.baseCityDisclosure is string && data.baseCityDisclosure.size() <= 240
+        && data.languages is list && data.languages.size() >= 1 && data.languages.size() <= 10 && data.languages[0] is map
+        && data.intros is list && data.intros.size() <= 12 && (data.intros.size() == 0 || data.intros[0] is map)
+        && data.availability is list && data.availability.size() <= 35 && (data.availability.size() == 0 || data.availability[0] is map)
+        && data.isPublic == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGuideContact(data) {
+      return data.keys().hasAll(['guideId', 'ownerUid', 'collegeEmail', 'phone', 'updatedAt'])
+        && data.keys().hasOnly(['guideId', 'ownerUid', 'collegeEmail', 'phone', 'updatedAt'])
+        && isValidId(data.guideId)
+        && isValidId(data.ownerUid)
+        && data.collegeEmail is string && data.collegeEmail.size() >= 5 && data.collegeEmail.size() <= 160
+        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 30
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGuideOrientation(data) {
+      return data.keys().hasAll(['guideId', 'ownerUid', 'modulesCompleted', 'quizScore', 'quizPassed', 'completedAt', 'updatedAt'])
+        && data.keys().hasOnly(['guideId', 'ownerUid', 'modulesCompleted', 'quizScore', 'quizPassed', 'completedAt', 'updatedAt'])
+        && isValidId(data.guideId)
+        && isValidId(data.ownerUid)
+        && data.modulesCompleted is list && data.modulesCompleted.size() <= 10 && (data.modulesCompleted.size() == 0 || data.modulesCompleted[0] is string)
+        && data.quizScore is int && data.quizScore >= 0 && data.quizScore <= 100
+        && data.quizPassed is bool
+        && (data.completedAt == null || (data.completedAt is string && data.completedAt.size() <= 40))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVerificationRequest(data) {
+      return data.keys().hasAll([
+          'id', 'guideId', 'ownerUid', 'guideName', 'collegeName',
+          'studentIdStoragePath', 'selfieStoragePath', 'simulatedMatchScore',
+          'simulatedMatchLabel', 'status', 'adminReviewerUid', 'rejectionReason',
+          'submittedAt', 'reviewedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'guideId', 'ownerUid', 'guideName', 'collegeName',
+          'studentIdStoragePath', 'selfieStoragePath', 'simulatedMatchScore',
+          'simulatedMatchLabel', 'status', 'adminReviewerUid', 'rejectionReason',
+          'submittedAt', 'reviewedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.guideId)
+        && isValidId(data.ownerUid)
+        && data.guideName is string && data.guideName.size() >= 2 && data.guideName.size() <= 100
+        && data.collegeName is string && data.collegeName.size() >= 2 && data.collegeName.size() <= 140
+        && data.studentIdStoragePath is string && data.studentIdStoragePath.size() >= 3 && data.studentIdStoragePath.size() <= 300
+        && data.selfieStoragePath is string && data.selfieStoragePath.size() >= 3 && data.selfieStoragePath.size() <= 300
+        && data.simulatedMatchScore is number && data.simulatedMatchScore >= 0 && data.simulatedMatchScore <= 100
+        && data.simulatedMatchLabel is string && data.simulatedMatchLabel.size() <= 200
+        && data.status in ['pending', 'approved', 'rejected', 'resubmit_requested']
+        && (data.adminReviewerUid == null || isValidId(data.adminReviewerUid))
+        && (data.rejectionReason == null || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
+        && data.submittedAt is timestamp
+        && (data.reviewedAt == null || data.reviewedAt is timestamp);
+    }
+
+    function isValidTripPlan(data) {
+      return data.keys().hasAll([
+          'id', 'travelerUid', 'title', 'destinationIds', 'startDate', 'endDate',
+          'budgetAmount', 'budgetCurrency', 'groupSize', 'interests', 'dietary',
+          'accessibilityNeeds', 'travelerType', 'outputLanguage', 'computedTotalInr',
+          'overBudget', 'attachedGuideId', 'attachedPackId', 'days', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'travelerUid', 'title', 'destinationIds', 'startDate', 'endDate',
+          'budgetAmount', 'budgetCurrency', 'groupSize', 'interests', 'dietary',
+          'accessibilityNeeds', 'travelerType', 'outputLanguage', 'computedTotalInr',
+          'overBudget', 'attachedGuideId', 'attachedPackId', 'days', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.travelerUid)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.destinationIds is list && data.destinationIds.size() >= 1 && data.destinationIds.size() <= 10 && data.destinationIds[0] is string
+        && data.startDate is string && data.startDate.size() >= 8 && data.startDate.size() <= 20
+        && data.endDate is string && data.endDate.size() >= 8 && data.endDate.size() <= 20
+        && data.budgetAmount is number && data.budgetAmount > 0 && data.budgetAmount <= 10000000
+        && data.budgetCurrency in ['INR', 'USD']
+        && data.groupSize is int && data.groupSize >= 1 && data.groupSize <= 20
+        && data.interests is list && data.interests.size() >= 1 && data.interests.size() <= 10 && data.interests[0] is string
+        && isValidDietary(data.dietary)
+        && data.accessibilityNeeds is string && data.accessibilityNeeds.size() <= 240
+        && isValidTravelerType(data.travelerType)
+        && data.outputLanguage is string && data.outputLanguage.size() >= 2 && data.outputLanguage.size() <= 40
+        && data.computedTotalInr is number && data.computedTotalInr >= 0
+        && data.overBudget is bool
+        && (data.attachedGuideId == null || isValidId(data.attachedGuideId))
+        && (data.attachedPackId == null || isValidId(data.attachedPackId))
+        && data.days is list && data.days.size() >= 1 && data.days.size() <= 7 && data.days[0] is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'id', 'travelerUid', 'travelerName', 'guideId', 'guideOwnerUid', 'guideName',
+          'destinationId', 'destinationName', 'experiencePackId', 'tripId',
+          'startDate', 'endDate', 'groupSize', 'preferredLanguage', 'travelerType',
+          'status', 'meetingPointName', 'meetingTime', 'meetingLat', 'meetingLng',
+          'guideFeeInr', 'platformFeeInr', 'totalInr', 'paymentMethod', 'paymentStatus',
+          'trustedShareToken', 'checkinReminderEnabled', 'cancellationPolicyAccepted',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'travelerUid', 'travelerName', 'guideId', 'guideOwnerUid', 'guideName',
+          'destinationId', 'destinationName', 'experiencePackId', 'tripId',
+          'startDate', 'endDate', 'groupSize', 'preferredLanguage', 'travelerType',
+          'status', 'meetingPointName', 'meetingTime', 'meetingLat', 'meetingLng',
+          'guideFeeInr', 'platformFeeInr', 'totalInr', 'paymentMethod', 'paymentStatus',
+          'trustedShareToken', 'checkinReminderEnabled', 'cancellationPolicyAccepted',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.travelerUid)
+        && data.travelerName is string && data.travelerName.size() >= 1 && data.travelerName.size() <= 100
+        && isValidId(data.guideId)
+        && isValidId(data.guideOwnerUid)
+        && data.guideName is string && data.guideName.size() >= 1 && data.guideName.size() <= 100
+        && isValidId(data.destinationId)
+        && data.destinationName is string && data.destinationName.size() >= 1 && data.destinationName.size() <= 80
+        && (data.experiencePackId == null || isValidId(data.experiencePackId))
+        && (data.tripId == null || isValidId(data.tripId))
+        && data.startDate is string && data.startDate.size() >= 8 && data.startDate.size() <= 20
+        && data.endDate is string && data.endDate.size() >= 8 && data.endDate.size() <= 20
+        && data.groupSize is int && data.groupSize >= 1 && data.groupSize <= 20
+        && data.preferredLanguage is string && data.preferredLanguage.size() >= 1 && data.preferredLanguage.size() <= 40
+        && isValidTravelerType(data.travelerType)
+        && data.status in ['pending', 'accepted', 'declined', 'cancelled', 'completed']
+        && data.meetingPointName is string && data.meetingPointName.size() >= 3 && data.meetingPointName.size() <= 160
+        && data.meetingTime is string && data.meetingTime.size() >= 3 && data.meetingTime.size() <= 40
+        && data.meetingLat is number
+        && data.meetingLng is number
+        && data.guideFeeInr is int && data.guideFeeInr >= 0 && data.guideFeeInr <= 100000
+        && data.platformFeeInr is int && data.platformFeeInr >= 0 && data.platformFeeInr <= 50000
+        && data.totalInr is int && data.totalInr == data.guideFeeInr + data.platformFeeInr
+        && data.paymentMethod in ['demo_upi', 'demo_card']
+        && data.paymentStatus in ['demo_paid', 'refunded']
+        && isValidId(data.trustedShareToken) && data.trustedShareToken.size() >= 6 && data.trustedShareToken.size() <= 64
+        && data.checkinReminderEnabled is bool
+        && data.cancellationPolicyAccepted == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll([
+          'id', 'bookingId', 'reviewerUid', 'reviewerName', 'revieweeId',
+          'reviewerRole', 'rating', 'comment', 'isPublic', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'bookingId', 'reviewerUid', 'reviewerName', 'revieweeId',
+          'reviewerRole', 'rating', 'comment', 'isPublic', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.bookingId)
+        && isValidId(data.reviewerUid)
+        && data.reviewerName is string && data.reviewerName.size() >= 1 && data.reviewerName.size() <= 100
+        && isValidId(data.revieweeId)
+        && data.reviewerRole in ['traveler', 'guide']
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 3 && data.comment.size() <= 600
+        && data.isPublic == true
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+          'id', 'reporterUid', 'reporterName', 'reportedUserId', 'reportedUserName',
+          'bookingId', 'reporterRole', 'category', 'description', 'status',
+          'adminNotes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'reporterUid', 'reporterName', 'reportedUserId', 'reportedUserName',
+          'bookingId', 'reporterRole', 'category', 'description', 'status',
+          'adminNotes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.reporterUid)
+        && data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 100
+        && isValidId(data.reportedUserId)
+        && data.reportedUserName is string && data.reportedUserName.size() >= 1 && data.reportedUserName.size() <= 100
+        && (data.bookingId == null || isValidId(data.bookingId))
+        && data.reporterRole in ['traveler', 'guide']
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 100
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 800
+        && data.status in ['open', 'investigating', 'resolved']
+        && (data.adminNotes == null || (data.adminNotes is string && data.adminNotes.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExperiencePack(data) {
+      return data.keys().hasAll([
+          'id', 'destinationId', 'title', 'description', 'durationHours',
+          'basePriceInr', 'platformFeeInr', 'meetingPointName', 'meetingLat',
+          'meetingLng', 'isLayoverFriendly', 'isPublished', 'createdByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'destinationId', 'title', 'description', 'durationHours',
+          'basePriceInr', 'platformFeeInr', 'meetingPointName', 'meetingLat',
+          'meetingLng', 'isLayoverFriendly', 'isPublished', 'createdByUid', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.destinationId)
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 500
+        && data.durationHours is number && data.durationHours > 0 && data.durationHours <= 24
+        && data.basePriceInr is int && data.basePriceInr > 0 && data.basePriceInr <= 50000
+        && data.platformFeeInr is int && data.platformFeeInr >= 0 && data.platformFeeInr <= 10000
+        && data.meetingPointName is string && data.meetingPointName.size() >= 3 && data.meetingPointName.size() <= 160
+        && data.meetingLat is number
+        && data.meetingLng is number
+        && data.isLayoverFriendly is bool
+        && data.isPublished == true
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp;
+    }
+
+    // --- STARTUP CONNECTION CHECK ---
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // --- ADMINS ---
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin() && isValidAdminMarker(incoming()) && incoming().uid == uid && incoming().grantedAt == request.time;
+      allow update: if isValidId(uid) && isAdmin() && isValidAdminMarker(incoming()) && incoming().uid == existing().uid && incoming().grantedAt == existing().grantedAt && incoming().diff(existing()).affectedKeys().hasOnly(['email']);
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // --- USERS & PRIVATE PII SUBCOLLECTION (Pillar 6 Split Collection) ---
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid)
+        && isVerifiedUser()
+        && isValidUserPublic(incoming())
+        && request.auth.uid == uid
+        && incoming().uid == uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isVerifiedUser()
+        && isValidUserPublic(incoming())
+        && (
+          isAdmin() ||
+          (
+            request.auth.uid == uid
+            && incoming().uid == existing().uid
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'photoURL', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+
+      match /private/info {
+        allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(uid)
+          && isVerifiedUser()
+          && isValidUserPrivateInfo(incoming())
+          && request.auth.uid == uid
+          && incoming().uid == uid
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(uid)
+          && isVerifiedUser()
+          && isValidUserPrivateInfo(incoming())
+          && (
+            isAdmin() ||
+            (
+              request.auth.uid == uid
+              && incoming().uid == existing().uid
+              && incoming().updatedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'email', 'phone', 'nationality', 'uiLanguage', 'preferredGuideLanguage',
+                'travelerType', 'dietary', 'accessibilityNeeds', 'groupSize', 'travelPurpose', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if false;
+      }
+    }
+
+    // --- PUBLIC GUIDE PROFILES + ISOLATED PRIVATE CONTACT ---
+    match /guideProfiles/{guideId} {
+      allow get: if isValidId(guideId) && (
+        existing().isPublic == true ||
+        isAdmin() ||
+        (isSignedIn() && existing().ownerUid == request.auth.uid)
+      );
+      allow list: if existing().isPublic == true ||
+        isAdmin() ||
+        (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(guideId)
+        && isVerifiedUser()
+        && isValidGuideProfile(incoming())
+        && incoming().userId == guideId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().verificationLevel == 1
+        && incoming().verificationBadge == 'basic'
+        && incoming().completedTripsCount == 0
+        && incoming().avgRating == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(guideId)
+        && isVerifiedUser()
+        && isValidGuideProfile(incoming())
+        && (
+          (
+            isAdmin()
+            && incoming().updatedAt == request.time
+            && incoming().createdAt == existing().createdAt
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'verificationLevel', 'verificationBadge', 'avgRating', 'completedTripsCount',
+              'fullName', 'destinationId', 'homeCity', 'collegeName', 'expertise',
+              'pricePerDayInr', 'womenOnlyOption', 'seniorFriendly', 'wheelchairSupport',
+              'vegFoodKnowledge', 'pilgrimageExperience', 'languages', 'intros',
+              'availability', 'photoUrl', 'baseCityDisclosure', 'isPublic', 'updatedAt'
+            ])
+          ) ||
+          (
+            existing().ownerUid == request.auth.uid
+            && incoming().ownerUid == existing().ownerUid
+            && incoming().userId == existing().userId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().verificationLevel == existing().verificationLevel
+            && incoming().verificationBadge == existing().verificationBadge
+            && incoming().completedTripsCount == existing().completedTripsCount
+            && incoming().avgRating == existing().avgRating
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'destinationId', 'homeCity', 'collegeName', 'expertise',
+              'pricePerDayInr', 'womenOnlyOption', 'seniorFriendly', 'wheelchairSupport',
+              'vegFoodKnowledge', 'pilgrimageExperience', 'languages', 'intros',
+              'availability', 'photoUrl', 'baseCityDisclosure', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(guideId) && isAdmin();
+
+      match /private/contact {
+        allow get: if isValidId(guideId) && isSignedIn() && (
+          existing().ownerUid == request.auth.uid || isAdmin()
+        );
+        allow list: if false;
+        allow create: if isValidId(guideId)
+          && isVerifiedUser()
+          && isValidGuideContact(incoming())
+          && incoming().guideId == guideId
+          && incoming().ownerUid == request.auth.uid
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/guideProfiles/$(guideId))
+          && get(/databases/$(database)/documents/guideProfiles/$(guideId)).data.ownerUid == request.auth.uid;
+        allow update: if isValidId(guideId)
+          && isVerifiedUser()
+          && isValidGuideContact(incoming())
+          && (
+            isAdmin() ||
+            (
+              existing().ownerUid == request.auth.uid
+              && incoming().ownerUid == existing().ownerUid
+              && incoming().guideId == existing().guideId
+              && incoming().updatedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly(['collegeEmail', 'phone', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(guideId) && isAdmin();
+      }
+    }
+
+    // --- GUIDE ORIENTATION QUIZ ---
+    match /guideOrientations/{guideId} {
+      allow get: if isValidId(guideId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(guideId)
+        && isVerifiedUser()
+        && isValidGuideOrientation(incoming())
+        && incoming().guideId == guideId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/guideProfiles/$(guideId));
+      allow update: if isValidId(guideId)
+        && isVerifiedUser()
+        && isValidGuideOrientation(incoming())
+        && (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid
+            && incoming().ownerUid == existing().ownerUid
+            && incoming().guideId == existing().guideId
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['modulesCompleted', 'quizScore', 'quizPassed', 'completedAt', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(guideId) && isAdmin();
+    }
+
+    // --- PRIVATE KYC VERIFICATION QUEUE ---
+    match /verificationRequests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(requestId)
+        && isVerifiedUser()
+        && isValidVerificationRequest(incoming())
+        && incoming().id == requestId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().adminReviewerUid == null
+        && incoming().rejectionReason == null
+        && incoming().reviewedAt == null
+        && incoming().submittedAt == request.time
+        && exists(/databases/$(database)/documents/guideProfiles/$(incoming().guideId));
+      allow update: if isValidId(requestId)
+        && isAdmin()
+        && isValidVerificationRequest(incoming())
+        && incoming().id == existing().id
+        && incoming().guideId == existing().guideId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().submittedAt == existing().submittedAt
+        && incoming().reviewedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReviewerUid', 'rejectionReason', 'reviewedAt']);
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // --- SAVED AI TRIP PLANS ---
+    match /trips/{tripId} {
+      allow get: if isValidId(tripId) && isSignedIn() && (existing().travelerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().travelerUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(tripId)
+        && isVerifiedUser()
+        && isValidTripPlan(incoming())
+        && incoming().id == tripId
+        && incoming().travelerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(tripId)
+        && isVerifiedUser()
+        && isValidTripPlan(incoming())
+        && (
+          isAdmin() ||
+          (
+            existing().travelerUid == request.auth.uid
+            && incoming().travelerUid == existing().travelerUid
+            && incoming().id == existing().id
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'budgetAmount', 'budgetCurrency', 'interests', 'attachedGuideId',
+              'attachedPackId', 'days', 'computedTotalInr', 'overBudget', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(tripId) && isSignedIn() && (existing().travelerUid == request.auth.uid || isAdmin());
+    }
+
+    // --- BOOKINGS (Tiered Identity + Terminal State Lock) ---
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isSignedIn() && (
+        existing().travelerUid == request.auth.uid ||
+        existing().guideOwnerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().travelerUid == request.auth.uid ||
+        existing().guideOwnerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isValidId(bookingId)
+        && isVerifiedUser()
+        && isValidBooking(incoming())
+        && incoming().id == bookingId
+        && incoming().travelerUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().paymentStatus == 'demo_paid'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(bookingId)
+        && isVerifiedUser()
+        && isValidBooking(incoming())
+        && incoming().id == existing().id
+        && incoming().travelerUid == existing().travelerUid
+        && incoming().guideOwnerUid == existing().guideOwnerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            !(existing().status in ['completed', 'cancelled', 'declined'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'updatedAt'])
+            && (
+              (
+                existing().travelerUid == request.auth.uid
+                && (
+                  (incoming().status == 'cancelled' && incoming().paymentStatus == 'refunded') ||
+                  (incoming().status == 'completed' && incoming().paymentStatus == existing().paymentStatus)
+                )
+              ) ||
+              (
+                existing().guideOwnerUid == request.auth.uid
+                && (
+                  (existing().status == 'pending' && incoming().status == 'accepted' && incoming().paymentStatus == existing().paymentStatus) ||
+                  (existing().status == 'pending' && incoming().status == 'declined' && incoming().paymentStatus == 'refunded') ||
+                  (existing().status == 'accepted' && incoming().status == 'completed' && incoming().paymentStatus == existing().paymentStatus)
+                )
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // --- TWO-WAY VERIFIED REVIEWS ---
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (
+        existing().isPublic == true ||
+        isAdmin() ||
+        (isSignedIn() && existing().reviewerUid == request.auth.uid)
+      );
+      allow list: if existing().isPublic == true ||
+        isAdmin() ||
+        (isSignedIn() && existing().reviewerUid == request.auth.uid);
+      allow create: if isValidId(reviewId)
+        && isVerifiedUser()
+        && isValidReview(incoming())
+        && incoming().id == reviewId
+        && incoming().reviewerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+        && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.status == 'completed'
+        && (
+          get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.travelerUid == request.auth.uid ||
+          get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.guideOwnerUid == request.auth.uid
+        );
+      allow update, delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    // --- SAFETY REPORTS ---
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().reporterUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().reporterUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(reportId)
+        && isVerifiedUser()
+        && isValidReport(incoming())
+        && incoming().id == reportId
+        && incoming().reporterUid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().adminNotes == null
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId)
+        && isAdmin()
+        && isValidReport(incoming())
+        && incoming().id == existing().id
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt']);
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // --- ADMIN-PUBLISHED EXPERIENCE PACKS ---
+    match /experiencePacks/{packId} {
+      allow get: if isValidId(packId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isAdmin();
+      allow create: if isValidId(packId)
+        && isAdmin()
+        && isValidExperiencePack(incoming())
+        && incoming().id == packId
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(packId)
+        && isAdmin()
+        && isValidExperiencePack(incoming())
+        && incoming().id == existing().id
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'destinationId', 'title', 'description', 'durationHours',
+          'basePriceInr', 'platformFeeInr', 'meetingPointName',
+          'meetingLat', 'meetingLng', 'isLayoverFriendly', 'isPublished'
+        ]);
+      allow delete: if isValidId(packId) && isAdmin();
+    }
+  }
+}

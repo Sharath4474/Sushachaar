@@ -13,6 +13,17 @@ import type {
   UserRecord,
   VerificationRequest,
 } from '../types/sushachaar';
+import {
+  EXTRA_BOOKINGS,
+  EXTRA_CIRCUITS,
+  EXTRA_DESTINATIONS,
+  EXTRA_EARNINGS,
+  EXTRA_EXPERIENCE_PACKS,
+  EXTRA_GUIDE_SPECS,
+  EXTRA_PLACES,
+  EXTRA_REVIEWS,
+} from './expandedCitiesData';
+import { resolveStudentMediaAssets } from './guideMedia';
 
 function futureDates(days = 14): string[] {
   const out: string[] = [];
@@ -69,6 +80,7 @@ export const SEED_DESTINATIONS: Destination[] = [
     slug: 'hyderabad',
     name: 'Hyderabad',
     stateRegion: 'Telangana',
+    cityTier: 'major',
     intro:
       'Where Qutb Shahi citadels, Irani chai cafes, pearl bazaars, and tech-campus student life meet. Sample catalog — verify opening hours and entry fees locally.',
     bestTimeToVisit: 'October to February (pleasant mornings 18°C–28°C)',
@@ -121,6 +133,13 @@ export const SEED_DESTINATIONS: Destination[] = [
           hindi: 'मेट्रो स्टेशन कहाँ है?',
           hindiTranslit: 'Metro station kahaan hai?',
         },
+        {
+          english: 'Please take the metered fare.',
+          telugu: 'దయచేసి మీటర్ ఛార్జీ తీసుకోండి.',
+          teluguTranslit: 'Dayachesi meter chargee teesukondi.',
+          hindi: 'कृपया मीटर का किराया ही लीजिए।',
+          hindiTranslit: 'Kripya meter ka kiraaya hi lijiye.',
+        },
       ],
     },
   },
@@ -129,6 +148,7 @@ export const SEED_DESTINATIONS: Destination[] = [
     slug: 'visakhapatnam',
     name: 'Visakhapatnam',
     stateRegion: 'Andhra Pradesh',
+    cityTier: 'major',
     intro:
       'Coastal port city framed by Eastern Ghats headlands, Buddhist stupas, naval heritage, and sunrise promenades. Also the staging hub for Araku Valley day trips.',
     bestTimeToVisit: 'October to March (coastal breeze, 20°C–30°C)',
@@ -174,6 +194,20 @@ export const SEED_DESTINATIONS: Destination[] = [
           hindi: 'क्या शाकाहारी भोजन उपलब्ध है?',
           hindiTranslit: 'Kya shakahari bhojan uplabdh hai?',
         },
+        {
+          english: 'Less spicy, please.',
+          telugu: 'కారం తక్కువ వేయండి.',
+          teluguTranslit: 'Kaaram takkuva veyandi.',
+          hindi: 'कम तीखा बनाइए।',
+          hindiTranslit: 'Kam teekha banaiye.',
+        },
+        {
+          english: 'How much to Kailasagiri?',
+          telugu: 'కైలాసగిరికి ఎంత అవుతుంది?',
+          teluguTranslit: 'Kailasagiriki entha avutundi?',
+          hindi: 'कैलासगिरि तक कितना किराया होगा?',
+          hindiTranslit: 'Kailasagiri tak kitna kiraaya hoga?',
+        },
       ],
     },
   },
@@ -182,6 +216,7 @@ export const SEED_DESTINATIONS: Destination[] = [
     slug: 'vijayawada',
     name: 'Vijayawada',
     stateRegion: 'Andhra Pradesh',
+    cityTier: 'major',
     intro:
       'Historic river city on the Krishna featuring 4th-century rock-cut Undavalli Caves, Indrakeeladri hill temple, Prakasam Barrage, and Kondapalli toy craft.',
     bestTimeToVisit: 'October to February (cool evenings along Krishna River)',
@@ -227,6 +262,20 @@ export const SEED_DESTINATIONS: Destination[] = [
           hindi: 'बहुत-बहुत धन्यवाद।',
           hindiTranslit: 'Bahut-bahut dhanyavaad.',
         },
+        {
+          english: 'How far is the railway station?',
+          telugu: 'రైల్వే స్టేషన్ ఎంత దూరం?',
+          teluguTranslit: 'Railway station entha dooram?',
+          hindi: 'रेलवे स्टेशन कितनी दूर है?',
+          hindiTranslit: 'Railway station kitni door hai?',
+        },
+        {
+          english: 'Less spicy, please.',
+          telugu: 'కారం తక్కువ వేయండి.',
+          teluguTranslit: 'Kaaram takkuva veyandi.',
+          hindi: 'कम तीखा बनाइए।',
+          hindiTranslit: 'Kam teekha banaiye.',
+        },
       ],
     },
   },
@@ -235,6 +284,7 @@ export const SEED_DESTINATIONS: Destination[] = [
     slug: 'tirupati',
     name: 'Tirupati',
     stateRegion: 'Andhra Pradesh',
+    cityTier: 'major',
     intro:
       'Major pilgrimage foothills city below Tirumala. Important: Sushachaar student guides act strictly as language and navigation companions — never offering darshan tickets or special access.',
     bestTimeToVisit: 'September to February (avoid peak summer afternoon climbs)',
@@ -279,6 +329,20 @@ export const SEED_DESTINATIONS: Destination[] = [
           hindi: 'पास में शुद्ध शाकाहारी भोजनालय कहाँ है?',
           hindiTranslit: 'Paas mein shuddh shakahari bhojanalay kahaan hai?',
         },
+        {
+          english: 'Where do we keep shoes safely?',
+          telugu: 'చెప్పులు ఎక్కడ భద్రంగా ఉంచాలి?',
+          teluguTranslit: 'Cheppulu ekkada bhadrangaa unchaali?',
+          hindi: 'जूते-चप्पल सुरक्षित कहाँ रखें?',
+          hindiTranslit: 'Joote-chappal surakshit kahaan rakhen?',
+        },
+        {
+          english: 'Please take only the fixed fare.',
+          telugu: 'దయచేసి నిర్ణయించిన ఛార్జీ మాత్రమే తీసుకోండి.',
+          teluguTranslit: 'Dayachesi nirnayinchina chargee maatrame teesukondi.',
+          hindi: 'कृपया तय किराया ही लीजिए।',
+          hindiTranslit: 'Kripya tay kiraaya hi lijiye.',
+        },
       ],
     },
   },
@@ -287,6 +351,7 @@ export const SEED_DESTINATIONS: Destination[] = [
     slug: 'rajahmundry',
     name: 'Rajahmundry',
     stateRegion: 'Andhra Pradesh',
+    cityTier: 'major',
     intro:
       'Known as the cultural birthplace of Telugu literature on the broad Godavari River — famous for dawn ghat walks, Dowleswaram Barrage, and legendary Godavari sweets and snacks.',
     bestTimeToVisit: 'November to February (misty river mornings)',
@@ -331,6 +396,20 @@ export const SEED_DESTINATIONS: Destination[] = [
           hindi: 'एक गिलास रोज़ मिल्क, कम चीनी।',
           hindiTranslit: 'Ek glass Rose Milk, kam cheeni.',
         },
+        {
+          english: 'Where do they sell fresh Pootharekulu?',
+          telugu: 'తాజా పూతరేకులు ఎక్కడ దొరుకుతాయి?',
+          teluguTranslit: 'Taajaa Pootharekulu ekkada dorukutaayi?',
+          hindi: 'ताज़ा पूथरेकुलु कहाँ मिलेगा?',
+          hindiTranslit: 'Taaza Pootharekulu kahaan milega?',
+        },
+        {
+          english: 'Thank you very much.',
+          telugu: 'చాలా ధన్యవాదాలు.',
+          teluguTranslit: 'Chaalaa dhanyavaadaalu.',
+          hindi: 'बहुत धन्यवाद।',
+          hindiTranslit: 'Bahut dhanyavaad.',
+        },
       ],
     },
   },
@@ -339,6 +418,7 @@ export const SEED_DESTINATIONS: Destination[] = [
     slug: 'araku',
     name: 'Araku',
     stateRegion: 'Andhra Pradesh',
+    cityTier: 'minor',
     intro:
       'Cool Eastern Ghats hill valley celebrated for shaded organic coffee estates, Borra limestone caves, and indigenous tribal crafts. Honest note: Araku student guides are based in Visakhapatnam and lead organized day-trip packs.',
     bestTimeToVisit: 'October to March (cool mist, 10°C–24°C; coffee harvest Nov–Jan)',
@@ -383,9 +463,24 @@ export const SEED_DESTINATIONS: Destination[] = [
           hindi: 'एक कप ब्लैक अराकू कॉफ़ी दीजिए।',
           hindiTranslit: 'Ek kap black Araku coffee dijiye.',
         },
+        {
+          english: 'Where is the Borra Caves ticket counter?',
+          telugu: 'బొర్రా గుహల టికెట్ కౌంటర్ ఎక్కడ ఉంది?',
+          teluguTranslit: 'Borra guhala ticket counter ekkada undi?',
+          hindi: 'बोर्रा गुफाओं का टिकट काउंटर कहाँ है?',
+          hindiTranslit: 'Borra gufaon ka ticket counter kahaan hai?',
+        },
+        {
+          english: 'May I take a photo here?',
+          telugu: 'నేను ఇక్కడ ఫోటో తీయవచ్చా?',
+          teluguTranslit: 'Nenu ikkada photo teeyavachhaa?',
+          hindi: 'क्या मैं यहाँ फ़ोटो ले सकता हूँ?',
+          hindiTranslit: 'Kya main yahaan photo le sakta hoon?',
+        },
       ],
     },
   },
+  ...EXTRA_DESTINATIONS,
 ];
 
 export const SEED_PLACES: Place[] = [
@@ -439,6 +534,7 @@ export const SEED_PLACES: Place[] = [
   { id: 'pl-ark-4', destinationId: 'dest-ark', name: 'Padmapuram Gardens', category: 'nature', description: 'Botanical orchard garden with historic tree-top cottages.', estEntryInr: 40, estDurationMins: 60, hoursNote: 'Sample data — verify hours', isBookable: true, suggestionOnly: false, lat: 18.3358, lng: 82.8551 },
   { id: 'pl-ark-5', destinationId: 'dest-ark', name: 'Araku Coffee Plantations & Museum', category: 'food', description: 'Shade-grown tribal Arabica estates and tasting counter.', estEntryInr: 50, estDurationMins: 60, hoursNote: 'Sample data — verify tasting hours', isBookable: true, suggestionOnly: false, lat: 18.3315, lng: 82.8641 },
   { id: 'pl-ark-6', destinationId: 'dest-ark', name: 'Katiki Falls', category: 'nature', description: 'Forest waterfall near Borra requiring sturdy walking shoes.', estEntryInr: 20, estDurationMins: 120, hoursNote: 'Sample data — seasonal flow & local jeep fee separate', isBookable: true, suggestionOnly: false, lat: 18.2735, lng: 83.0211 },
+  ...EXTRA_PLACES,
 ];
 
 export const SEED_CIRCUITS: Circuit[] = [
@@ -608,6 +704,7 @@ export const SEED_CIRCUITS: Circuit[] = [
       { id: 'cs-34', circuitId: 'cir-ark-2', placeId: 'pl-ark-6', stopOrder: 3, notes: 'Katiki Falls hike' },
     ],
   },
+  ...EXTRA_CIRCUITS,
 ];
 
 export const SEED_EXPERIENCE_PACKS: ExperiencePack[] = [
@@ -779,6 +876,7 @@ export const SEED_EXPERIENCE_PACKS: ExperiencePack[] = [
     isLayoverFriendly: false,
     isSample: true,
   },
+  ...EXTRA_EXPERIENCE_PACKS,
 ];
 
 type GuideSpec = {
@@ -1457,10 +1555,12 @@ const GUIDE_SPECS: GuideSpec[] = [
     ],
     introEn: 'Padmapuram Gardens and Araku Tribal Museum specialist running relaxed day-trips from Visakhapatnam.',
   },
+  ...EXTRA_GUIDE_SPECS,
 ];
 
 export const SEED_GUIDES: GuideProfile[] = GUIDE_SPECS.map((spec) => {
   const badge = spec.level === 3 ? 'trusted' : spec.level === 2 ? 'verified' : 'basic';
+  const media = resolveStudentMediaAssets(spec.id, spec.name, spec.womenOnly);
   const intros: GuideProfile['intros'] = [
     {
       id: `intro-${spec.id}-en`,
@@ -1468,7 +1568,7 @@ export const SEED_GUIDES: GuideProfile[] = GUIDE_SPECS.map((spec) => {
       languageCode: 'en',
       languageName: 'English',
       introText: spec.introEn,
-      videoUrl: null,
+      videoUrl: media.videoUrl,
       origin: 'guide_written',
       sourceLanguage: null,
       createdAt: '2026-11-10T09:00:00Z',
@@ -1481,7 +1581,7 @@ export const SEED_GUIDES: GuideProfile[] = GUIDE_SPECS.map((spec) => {
       languageCode: spec.nativeIntro.code,
       languageName: spec.nativeIntro.name,
       introText: spec.nativeIntro.text,
-      videoUrl: null,
+      videoUrl: spec.nativeIntro.origin === 'guide_written' ? media.videoUrl : null,
       origin: spec.nativeIntro.origin,
       sourceLanguage: spec.nativeIntro.source ?? null,
       createdAt: '2026-11-12T09:00:00Z',
@@ -1497,6 +1597,7 @@ export const SEED_GUIDES: GuideProfile[] = GUIDE_SPECS.map((spec) => {
     collegeEmail: spec.email,
     ageConfirmed18Plus: true,
     avatarColor: spec.color,
+    photoUrl: media.photoUrl,
     verificationLevel: spec.level,
     verificationBadge: badge,
     expertise: spec.expertise,
@@ -1604,6 +1705,67 @@ export const SEED_BOOKINGS: Booking[] = [
     cancellationPolicyAccepted: true,
     createdAt: '2026-12-06T09:00:00Z',
   },
+  {
+    id: 'bk-demo-completed-vtz',
+    travelerId: 'user-traveler-demo',
+    travelerName: 'Daniel Park (Sample Traveler)',
+    guideId: 'guide-vtz-1',
+    guideName: 'Harsha Vardhan (Sample)',
+    destinationId: 'dest-vtz',
+    destinationName: 'Visakhapatnam',
+    experiencePackId: 'pack-vtz-beach',
+    tripId: null,
+    startDate: '2026-11-22',
+    endDate: '2026-11-22',
+    groupSize: 2,
+    preferredLanguage: 'English',
+    travelerType: 'general',
+    status: 'completed',
+    meetingPointName: 'RK Beach Victory at Sea Monument',
+    meetingTime: '06:30 AM',
+    meetingLat: 17.7143,
+    meetingLng: 83.3237,
+    guideFeeInr: 1250,
+    platformFeeInr: 150,
+    totalInr: 1400,
+    paymentMethod: 'demo_upi',
+    paymentStatus: 'demo_paid',
+    trustedShareToken: 'share-vtz-demo-2041',
+    checkinReminderEnabled: true,
+    cancellationPolicyAccepted: true,
+    createdAt: '2026-11-20T09:00:00Z',
+  },
+  {
+    id: 'bk-demo-completed-vja',
+    travelerId: 'user-traveler-demo',
+    travelerName: 'Lakshmi Narayanan (Sample Traveler)',
+    guideId: 'guide-vja-1',
+    guideName: 'Bhargavi Devi (Sample)',
+    destinationId: 'dest-vja',
+    destinationName: 'Vijayawada',
+    experiencePackId: 'pack-vja-caves',
+    tripId: null,
+    startDate: '2026-11-24',
+    endDate: '2026-11-24',
+    groupSize: 3,
+    preferredLanguage: 'English',
+    travelerType: 'family',
+    status: 'completed',
+    meetingPointName: 'Prakasam Barrage South Plaza',
+    meetingTime: '07:00 AM',
+    meetingLat: 16.5057,
+    meetingLng: 80.6054,
+    guideFeeInr: 1100,
+    platformFeeInr: 120,
+    totalInr: 1220,
+    paymentMethod: 'demo_card',
+    paymentStatus: 'demo_paid',
+    trustedShareToken: 'share-vja-demo-3081',
+    checkinReminderEnabled: true,
+    cancellationPolicyAccepted: true,
+    createdAt: '2026-11-21T10:00:00Z',
+  },
+  ...EXTRA_BOOKINGS,
 ];
 
 export const SEED_REVIEWS: Review[] = [
@@ -1629,6 +1791,29 @@ export const SEED_REVIEWS: Review[] = [
     comment: 'Punctual at Charminar East Gate and respectful of local shops. Wonderful guests!',
     createdAt: '2026-11-29T12:15:00Z',
   },
+  {
+    id: 'rev-demo-vtz-1',
+    bookingId: 'bk-demo-completed-vtz',
+    reviewerId: 'user-traveler-demo',
+    reviewerName: 'Daniel Park (Sample Traveler)',
+    revieweeId: 'guide-vtz-1',
+    reviewerRole: 'traveler',
+    rating: 5,
+    comment: 'Harsha met us at RK Beach sunrise, walked through the Submarine Museum, and arranged calm Bavikonda Stupa transit.',
+    createdAt: '2026-11-23T11:30:00Z',
+  },
+  {
+    id: 'rev-demo-vja-1',
+    bookingId: 'bk-demo-completed-vja',
+    reviewerId: 'user-traveler-demo',
+    reviewerName: 'Lakshmi Narayanan (Sample Traveler)',
+    revieweeId: 'guide-vja-1',
+    reviewerRole: 'traveler',
+    rating: 5,
+    comment: 'Bhargavi paced the Undavalli Caves climb wonderfully for our parents and found an authentic banana-leaf veg restaurant.',
+    createdAt: '2026-11-25T10:15:00Z',
+  },
+  ...EXTRA_REVIEWS,
 ];
 
 export const SEED_EARNINGS: EarningRecord[] = [
@@ -1641,6 +1826,25 @@ export const SEED_EARNINGS: EarningRecord[] = [
     netGuideInr: 1350,
     computedAt: '2026-11-28T18:00:00Z',
   },
+  {
+    id: 'earn-demo-vtz-1',
+    bookingId: 'bk-demo-completed-vtz',
+    guideId: 'guide-vtz-1',
+    grossInr: 1400,
+    platformFeeInr: 150,
+    netGuideInr: 1250,
+    computedAt: '2026-11-22T18:00:00Z',
+  },
+  {
+    id: 'earn-demo-vja-1',
+    bookingId: 'bk-demo-completed-vja',
+    guideId: 'guide-vja-1',
+    grossInr: 1220,
+    platformFeeInr: 120,
+    netGuideInr: 1100,
+    computedAt: '2026-11-24T18:00:00Z',
+  },
+  ...EXTRA_EARNINGS,
 ];
 
 export const SEED_VERIFICATION_REQUESTS: VerificationRequest[] = [

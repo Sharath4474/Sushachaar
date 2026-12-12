@@ -43,15 +43,15 @@ export function BrandMark({
         </linearGradient>
       </defs>
 
-      {/* Architectural warm rust crest backdrop */}
+      {/* Architectural obsidian ember crest backdrop */}
       <rect
         x="2"
         y="2"
         width="60"
         height="60"
         rx="14"
-        fill={variant === 'cinema' ? '#2A0C04' : '#431407'}
-        stroke={variant === 'cinema' ? '#EA580C' : '#9A3412'}
+        fill={variant === 'cinema' ? '#0C0806' : '#0E0D12'}
+        stroke={variant === 'cinema' ? '#EA580C' : '#C2410C'}
         strokeWidth="2"
       />
 

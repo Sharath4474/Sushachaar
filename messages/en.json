@@ -4,7 +4,7 @@
   "positioning": "Language-first, college-verified local guides for every visitor to Andhra Pradesh and Hyderabad.",
   "nav": {
     "explore": "Explore",
-    "matches": "Find Guides",
+    "matches": "Student Guides",
     "planner": "AI Planner",
     "trips": "My Trips",
     "guideHub": "Guide Hub",
@@ -13,12 +13,12 @@
     "signIn": "Sign In"
   },
   "hero": {
-    "headline": "Discover Andhra Pradesh & Hyderabad with a student who speaks your language.",
-    "subhead": "Language-first, 18+ college-verified local companion guides across 6 cities. Honest pricing, public meeting points, and zero hidden fees.",
+    "headline": "Verified College Students as Your Local Guide.",
+    "subhead": "Language-first, 18+ university-verified student companions across Andhra Pradesh & Hyderabad. Direct student earnings, honest rates, and zero hidden commissions.",
     "destLabel": "Destination",
     "langLabel": "Preferred guide language",
     "typeLabel": "Traveler type",
-    "searchCta": "Match local guides",
+    "searchCta": "Find Student Guides",
     "plannerCta": "Plan with AI"
   },
   "compliance": {

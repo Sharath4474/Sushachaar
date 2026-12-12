@@ -54,19 +54,19 @@ export function LeafletMap({
         m.tone === 'accent'
           ? '#EA580C'
           : m.tone === 'muted'
-            ? '#854D32'
-            : '#9A3412';
+            ? '#3F3F4E'
+            : '#C2410C';
 
       const icon = L.divIcon({
         className: 'sushachaar-map-pin',
-        html: `<div style="display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9999px;background:${fill};color:#ffffff;font-weight:700;font-size:11px;border:2px solid #ffffff;box-shadow:0 2px 6px rgba(67,20,7,0.32);">${index + 1}</div>`,
+        html: `<div style="display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9999px;background:${fill};color:#ffffff;font-weight:700;font-size:11px;border:2px solid #050507;box-shadow:0 2px 8px rgba(0,0,0,0.65);">${index + 1}</div>`,
         iconSize: [26, 26],
         iconAnchor: [13, 13],
       });
 
       const marker = L.marker([m.lat, m.lng], { icon }).addTo(map);
-      const popupHtml = `<div style="min-width:160px;font-family:sans-serif;"><strong style="color:#431407;font-size:13px;">${escapeHtml(m.title)}</strong>${
-        m.subtitle ? `<div style="font-size:11px;color:#6B3B22;margin-top:3px;">${escapeHtml(m.subtitle)}</div>` : ''
+      const popupHtml = `<div style="min-width:160px;font-family:sans-serif;"><strong style="color:#FAFAFA;font-size:13px;">${escapeHtml(m.title)}</strong>${
+        m.subtitle ? `<div style="font-size:11px;color:#A1A1B0;margin-top:3px;">${escapeHtml(m.subtitle)}</div>` : ''
       }</div>`;
       marker.bindPopup(popupHtml);
       bounds.push([m.lat, m.lng]);
@@ -85,14 +85,14 @@ export function LeafletMap({
   }, [center.lat, center.lng, zoom, markers]);
 
   return (
-    <div className="rounded-xl overflow-hidden border border-[#E9CEBA] bg-[#FBECE0]">
+    <div className="rounded-xl overflow-hidden border border-[#24242F] bg-[#0C0C11]">
       <div
         ref={containerRef}
         className={`w-full ${heightClass}`}
         role="region"
         aria-label={ariaLabel}
       />
-      <div className="px-3 py-2 bg-[#FBECE0] border-t border-[#E9CEBA] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B3B22]">
+      <div className="px-3 py-2 bg-[#0C0C11] border-t border-[#24242F] flex flex-wrap items-center justify-between gap-2 text-xs text-[#A1A1B0]">
         <span>OpenStreetMap · {markers.length} mapped stop(s)</span>
         <span>Coordinates are sample estimates for orientation</span>
       </div>

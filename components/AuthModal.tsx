@@ -1,6 +1,9 @@
-import { X } from 'lucide-react';
+import type { User as FirebaseUser } from 'firebase/auth';
+import { LogOut, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SUPPORTED_LANGUAGES, TRAVELER_TYPES_META } from '../lib/config';
+import { signInWithGoogle } from '../lib/firebase';
+import { saveTravelerProfileToFirestore, syncSignedInFirebaseUser } from '../lib/firestoreData';
 import type {
   DietaryPreference,
   TravelerProfile,
@@ -15,6 +18,8 @@ export function AuthModal({
   onClose,
   currentUser,
   travelerProfile,
+  firebaseUser,
+  onFirebaseSignOut,
   onAuthenticated,
   onProfileUpdated,
   onDemoSwitch,
@@ -23,6 +28,8 @@ export function AuthModal({
   onClose: () => void;
   currentUser: UserRecord | null;
   travelerProfile: TravelerProfile | null;
+  firebaseUser: FirebaseUser | null;
+  onFirebaseSignOut: () => Promise<void>;
   onAuthenticated: (user: UserRecord, profile: TravelerProfile | null) => void;
   onProfileUpdated: (profile: TravelerProfile) => void;
   onDemoSwitch: (role: UserRole) => void;
@@ -58,7 +65,7 @@ export function AuthModal({
     if (!isOpen) return;
     setError(null);
     setProfileSavedMsg(null);
-    setTab(currentUser?.role === 'traveler' ? 'profile' : 'otp');
+    setTab(currentUser?.role === 'traveler' || firebaseUser ? 'profile' : 'otp');
     if (travelerProfile) {
       setNationality(travelerProfile.nationality || '');
       setUiLanguage(travelerProfile.uiLanguage || 'en');
@@ -69,9 +76,24 @@ export function AuthModal({
       setGroupSize(travelerProfile.groupSize || 2);
       setTravelPurpose(travelerProfile.travelPurpose || '');
     }
-  }, [isOpen, currentUser?.id, currentUser?.role, travelerProfile]);
+  }, [isOpen, currentUser?.id, currentUser?.role, travelerProfile, firebaseUser]);
 
   if (!isOpen) return null;
+
+  async function handleGoogleLogin() {
+    setError(null);
+    setBusy(true);
+    try {
+      const fbUser = await signInWithGoogle();
+      const synced = await syncSignedInFirebaseUser(fbUser, role === 'guide' ? 'guide' : 'traveler');
+      onAuthenticated(synced.user, synced.travelerProfile);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google Sign-In failed');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleRequestOtp(e: React.FormEvent) {
     e.preventDefault();
@@ -128,11 +150,8 @@ export function AuthModal({
     setError(null);
     setProfileSavedMsg(null);
     try {
-      const res = await fetch('/api/profile/traveler', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: currentUser.id,
+      if (firebaseUser) {
+        const updated = await saveTravelerProfileToFirestore(firebaseUser.uid, firebaseUser.email, {
           nationality,
           uiLanguage,
           preferredGuideLanguage,
@@ -141,12 +160,30 @@ export function AuthModal({
           accessibilityNeeds,
           groupSize,
           travelPurpose,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to save profile');
-      onProfileUpdated(data.profile);
-      setProfileSavedMsg('Preferences saved.');
+        });
+        onProfileUpdated(updated);
+        setProfileSavedMsg('Preferences saved to Cloud Firestore.');
+      } else {
+        const res = await fetch('/api/profile/traveler', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: currentUser.id,
+            nationality,
+            uiLanguage,
+            preferredGuideLanguage,
+            travelerType,
+            dietary,
+            accessibilityNeeds,
+            groupSize,
+            travelPurpose,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to save profile');
+        onProfileUpdated(data.profile);
+        setProfileSavedMsg('Preferences saved.');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save');
     } finally {
@@ -156,74 +193,117 @@ export function AuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Account sign in and preferences"
     >
-      <div className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6">
-        <div className="flex items-center justify-between pb-4 border-b border-[#E9CEBA]">
+      <div className="bg-[#0C0C11] border border-[#2A2A36] rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl">
+        <div className="flex items-center justify-between pb-4 border-b border-[#24242F]">
           <div>
-            <h2 className="text-xl font-bold text-[#431407]">Account & Demo Roles</h2>
-            <p className="text-xs text-[#6B3B22] mt-0.5">
-              Email OTP works globally without an Indian phone number.
+            <h2 className="text-xl font-extrabold text-[#FAFAFA]">Account &amp; Cloud Sync</h2>
+            <p className="text-xs text-[#A1A1B0] mt-0.5">
+              Sign in with Google to save trips, bookings, and guide profiles to Firestore.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close account modal"
-            className="p-2 rounded-lg text-[#854D32] hover:text-[#431407] hover:bg-[#FBECE0] transition-colors"
+            className="p-2 rounded-lg text-[#A1A1B0] hover:text-[#FAFAFA] hover:bg-[#181822] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="mt-4 p-3 rounded-lg bg-[#FBECE0] border border-[#E9CEBA]">
-          <p className="text-xs font-semibold text-[#431407] mb-2">
-            3-Minute Walkthrough Quick Switch
-          </p>
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                onDemoSwitch('traveler');
-                onClose();
-              }}
-              className="px-3 py-2 text-xs font-medium rounded-lg bg-white border border-[#E9CEBA] hover:border-[#9A3412] text-[#431407] transition-colors"
-            >
-              Demo Traveler
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onDemoSwitch('guide');
-                onClose();
-              }}
-              className="px-3 py-2 text-xs font-medium rounded-lg bg-white border border-[#E9CEBA] hover:border-[#9A3412] text-[#431407] transition-colors"
-            >
-              Demo Student Guide
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onDemoSwitch('admin');
-                onClose();
-              }}
-              className="px-3 py-2 text-xs font-medium rounded-lg bg-white border border-[#E9CEBA] hover:border-[#9A3412] text-[#431407] transition-colors"
-            >
-              Demo Admin
-            </button>
-          </div>
+        {/* Firebase Google Sign-In Section */}
+        <div className="mt-4 p-3.5 rounded-xl bg-[#121218] border border-[#2C2C38] space-y-2.5">
+          {firebaseUser ? (
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold text-emerald-400">
+                  Signed in with Google (Firestore Connected)
+                </div>
+                <div className="text-xs text-[#D4D4DC] truncate">
+                  {firebaseUser.displayName || firebaseUser.email} · {firebaseUser.email}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  await onFirebaseSignOut();
+                  onClose();
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#323242] hover:border-red-500/60 text-xs font-bold text-[#FAFAFA] shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Sign Out</span>
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-[#FAFAFA]">
+                Cloud Account (Cross-Device Persistence)
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleGoogleLogin}
+                className="w-full py-2.5 px-4 rounded-lg bg-[#FAFAFA] hover:bg-[#E4E4EB] text-[#09090D] text-xs sm:text-sm font-extrabold transition-colors disabled:opacity-50"
+              >
+                {busy ? 'Connecting Google Account...' : 'Sign In with Google'}
+              </button>
+            </div>
+          )}
         </div>
 
-        {currentUser && currentUser.role === 'traveler' && (
-          <div className="flex gap-2 mt-4 p-1 bg-[#FBECE0] rounded-lg">
+        {!firebaseUser && (
+          <div className="mt-3 p-3 rounded-lg bg-[#121218] border border-[#24242F]">
+            <p className="text-xs font-bold text-[#FAFAFA] mb-2">
+              3-Minute Walkthrough Quick Switch (Demo)
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onDemoSwitch('traveler');
+                  onClose();
+                }}
+                className="px-3 py-2 text-xs font-semibold rounded-lg bg-[#181822] border border-[#2C2C38] hover:border-[#FB923C] text-[#FAFAFA] transition-colors"
+              >
+                Demo Traveler
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDemoSwitch('guide');
+                  onClose();
+                }}
+                className="px-3 py-2 text-xs font-semibold rounded-lg bg-[#181822] border border-[#2C2C38] hover:border-[#FB923C] text-[#FAFAFA] transition-colors"
+              >
+                Demo Student Guide
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDemoSwitch('admin');
+                  onClose();
+                }}
+                className="px-3 py-2 text-xs font-semibold rounded-lg bg-[#181822] border border-[#2C2C38] hover:border-[#FB923C] text-[#FAFAFA] transition-colors"
+              >
+                Demo Admin
+              </button>
+            </div>
+          </div>
+        )}
+
+        {currentUser && (currentUser.role === 'traveler' || firebaseUser) && (
+          <div className="flex gap-2 mt-4 p-1 bg-[#121218] border border-[#24242F] rounded-lg">
             <button
               type="button"
               onClick={() => setTab('profile')}
-              className={`flex-1 py-2 text-xs font-semibold rounded-md transition-colors ${
-                tab === 'profile' ? 'bg-white text-[#9A3412]' : 'text-[#6B3B22]'
+              className={`flex-1 py-2 text-xs font-bold rounded-md transition-colors ${
+                tab === 'profile' ? 'bg-[#1F1F2A] text-[#FB923C]' : 'text-[#A1A1B0]'
               }`}
             >
               Traveler Profile
@@ -231,17 +311,17 @@ export function AuthModal({
             <button
               type="button"
               onClick={() => setTab('otp')}
-              className={`flex-1 py-2 text-xs font-semibold rounded-md transition-colors ${
-                tab === 'otp' ? 'bg-white text-[#9A3412]' : 'text-[#6B3B22]'
+              className={`flex-1 py-2 text-xs font-bold rounded-md transition-colors ${
+                tab === 'otp' ? 'bg-[#1F1F2A] text-[#FB923C]' : 'text-[#A1A1B0]'
               }`}
             >
-              Sign In With Another Email / Phone
+              Demo OTP Switch
             </button>
           </div>
         )}
 
         {error && (
-          <div className="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
+          <div className="mt-4 p-3 rounded-lg bg-[#160A0B] border border-red-900/70 text-xs text-red-300">
             {error}
           </div>
         )}
@@ -254,10 +334,10 @@ export function AuthModal({
                   key={r}
                   type="button"
                   onClick={() => setRole(r)}
-                  className={`py-2 px-3 rounded-lg text-xs font-semibold border transition-colors ${
+                  className={`py-2 px-3 rounded-lg text-xs font-bold border transition-colors ${
                     role === r
-                      ? 'bg-[#9A3412] text-white border-[#9A3412]'
-                      : 'bg-white text-[#4A2515] border-[#E9CEBA]'
+                      ? 'bg-[#EA580C] text-white border-[#EA580C]'
+                      : 'bg-[#14141C] text-[#D4D4DC] border-[#2C2C38]'
                   }`}
                 >
                   {r === 'traveler' ? 'Traveler' : r === 'guide' ? 'Student Guide' : 'Admin'}
@@ -272,10 +352,10 @@ export function AuthModal({
                   setChannel('email');
                   setOtpSentCode(null);
                 }}
-                className={`flex-1 py-2 text-xs font-semibold rounded-lg border ${
+                className={`flex-1 py-2 text-xs font-bold rounded-lg border transition-colors ${
                   channel === 'email'
-                    ? 'border-[#EA580C] bg-[#FFF3E6] text-[#9A3412]'
-                    : 'border-[#E9CEBA] text-[#6B3B22]'
+                    ? 'border-[#FB923C] bg-[#1C1410] text-[#FB923C]'
+                    : 'border-[#2C2C38] text-[#A1A1B0]'
                 }`}
               >
                 Email OTP (International)
@@ -286,10 +366,10 @@ export function AuthModal({
                   setChannel('phone');
                   setOtpSentCode(null);
                 }}
-                className={`flex-1 py-2 text-xs font-semibold rounded-lg border ${
+                className={`flex-1 py-2 text-xs font-bold rounded-lg border transition-colors ${
                   channel === 'phone'
-                    ? 'border-[#EA580C] bg-[#FFF3E6] text-[#9A3412]'
-                    : 'border-[#E9CEBA] text-[#6B3B22]'
+                    ? 'border-[#FB923C] bg-[#1C1410] text-[#FB923C]'
+                    : 'border-[#2C2C38] text-[#A1A1B0]'
                 }`}
               >
                 Phone OTP
@@ -299,7 +379,7 @@ export function AuthModal({
             {!otpSentCode ? (
               <form onSubmit={handleRequestOtp} className="space-y-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#4A2515] mb-1">
+                  <label className="block text-xs font-semibold text-[#D4D4DC] mb-1">
                     Full Name (for new accounts)
                   </label>
                   <input
@@ -307,11 +387,11 @@ export function AuthModal({
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="e.g., Kenji Takahashi"
-                    className="w-full px-3 py-2 text-sm bg-[#FFF7F0] border border-[#E9CEBA] rounded-lg focus:outline-none focus:border-[#9A3412]"
+                    className="w-full px-3 py-2 text-sm bg-[#14141C] border border-[#2C2C38] text-[#FAFAFA] placeholder:text-[#6E6E80] rounded-lg focus:outline-none focus:border-[#FB923C]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#4A2515] mb-1">
+                  <label className="block text-xs font-semibold text-[#D4D4DC] mb-1">
                     {channel === 'email' ? 'Email address' : 'Mobile number with country code'}
                   </label>
                   <input
@@ -320,24 +400,24 @@ export function AuthModal({
                     value={target}
                     onChange={(e) => setTarget(e.target.value)}
                     placeholder={channel === 'email' ? 'visitor@example.com' : '+91 9876543210'}
-                    className="w-full px-3 py-2 text-sm bg-[#FFF7F0] border border-[#E9CEBA] rounded-lg focus:outline-none focus:border-[#9A3412]"
+                    className="w-full px-3 py-2 text-sm bg-[#14141C] border border-[#2C2C38] text-[#FAFAFA] placeholder:text-[#6E6E80] rounded-lg focus:outline-none focus:border-[#FB923C]"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-[#EA580C] to-[#C2410C] hover:from-[#C2410C] hover:to-[#9A3412] text-white text-sm font-semibold transition-all disabled:opacity-50"
+                  className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-[#EA580C] to-[#C2410C] hover:from-[#C2410C] hover:to-[#9A3412] text-white text-sm font-bold transition-all disabled:opacity-50"
                 >
                   {busy ? 'Sending code...' : 'Send Demo OTP'}
                 </button>
               </form>
             ) : (
               <form onSubmit={handleVerifyOtp} className="space-y-3">
-                <div className="p-3 rounded-lg bg-[#FFF3E6] border border-[#F0B482] text-xs text-[#9A3412]">
+                <div className="p-3 rounded-lg bg-[#1C1410] border border-[#3F2A1D] text-xs text-[#FDBA74]">
                   Demo OTP generated: <span className="font-mono font-bold">{otpSentCode}</span> (or enter 123456).
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#4A2515] mb-1">
+                  <label className="block text-xs font-semibold text-[#D4D4DC] mb-1">
                     Enter 6-digit OTP
                   </label>
                   <input
@@ -345,21 +425,21 @@ export function AuthModal({
                     required
                     value={otpInput}
                     onChange={(e) => setOtpInput(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono bg-[#FFF7F0] border border-[#E9CEBA] rounded-lg focus:outline-none focus:border-[#9A3412]"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#14141C] border border-[#2C2C38] text-[#FAFAFA] rounded-lg focus:outline-none focus:border-[#FB923C]"
                   />
                 </div>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => setOtpSentCode(null)}
-                    className="px-4 py-2.5 rounded-lg border border-[#E9CEBA] text-xs font-semibold text-[#4A2515]"
+                    className="px-4 py-2.5 rounded-lg border border-[#2C2C38] text-xs font-bold text-[#D4D4DC]"
                   >
                     Back
                   </button>
                   <button
                     type="submit"
                     disabled={busy}
-                    className="flex-1 py-2.5 px-4 rounded-lg bg-[#9A3412] hover:bg-[#7C2D12] text-white text-sm font-semibold transition-colors disabled:opacity-50"
+                    className="flex-1 py-2.5 px-4 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-sm font-bold transition-colors disabled:opacity-50"
                   >
                     {busy ? 'Verifying...' : 'Verify & Sign In'}
                   </button>
@@ -370,13 +450,13 @@ export function AuthModal({
         ) : (
           <form onSubmit={handleSaveProfile} className="mt-4 space-y-3">
             {profileSavedMsg && (
-              <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+              <div className="p-2.5 rounded-lg bg-[#0B1712] border border-emerald-900/70 text-xs text-emerald-300">
                 {profileSavedMsg}
               </div>
             )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-[#4A2515] mb-1">
+                <label className="block text-xs font-semibold text-[#D4D4DC] mb-1">
                   Nationality (optional)
                 </label>
                 <input
@@ -384,17 +464,17 @@ export function AuthModal({
                   value={nationality}
                   onChange={(e) => setNationality(e.target.value)}
                   placeholder="e.g., Japan, India, USA"
-                  className="w-full px-3 py-2 text-sm bg-[#FFF7F0] border border-[#E9CEBA] rounded-lg"
+                  className="w-full px-3 py-2 text-sm bg-[#14141C] border border-[#2C2C38] text-[#FAFAFA] rounded-lg"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#4A2515] mb-1">
+                <label className="block text-xs font-semibold text-[#D4D4DC] mb-1">
                   UI Language
                 </label>
                 <select
                   value={uiLanguage}
                   onChange={(e) => setUiLanguage(e.target.value as UiLanguage)}
-                  className="w-full px-3 py-2 text-sm border border-[#E9CEBA] rounded-lg bg-[#FFF7F0]"
+                  className="w-full px-3 py-2 text-sm border border-[#2C2C38] rounded-lg bg-[#14141C] text-[#FAFAFA]"
                 >
                   <option value="en">English</option>
                   <option value="te">తెలుగు (Telugu)</option>
@@ -405,13 +485,13 @@ export function AuthModal({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-[#4A2515] mb-1">
+                <label className="block text-xs font-semibold text-[#D4D4DC] mb-1">
                   Preferred Guide Language
                 </label>
                 <select
                   value={preferredGuideLanguage}
                   onChange={(e) => setPreferredGuideLanguage(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-[#E9CEBA] rounded-lg bg-[#FFF7F0]"
+                  className="w-full px-3 py-2 text-sm border border-[#2C2C38] rounded-lg bg-[#14141C] text-[#FAFAFA]"
                 >
                   {SUPPORTED_LANGUAGES.map((l) => (
                     <option key={l} value={l}>
@@ -421,13 +501,13 @@ export function AuthModal({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#4A2515] mb-1">
+                <label className="block text-xs font-semibold text-[#D4D4DC] mb-1">
                   Traveler Type
                 </label>
                 <select
                   value={travelerType}
                   onChange={(e) => setTravelerType(e.target.value as TravelerType)}
-                  className="w-full px-3 py-2 text-sm border border-[#E9CEBA] rounded-lg bg-[#FFF7F0]"
+                  className="w-full px-3 py-2 text-sm border border-[#2C2C38] rounded-lg bg-[#14141C] text-[#FAFAFA]"
                 >
                   {TRAVELER_TYPES_META.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -440,13 +520,13 @@ export function AuthModal({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-[#4A2515] mb-1">
+                <label className="block text-xs font-semibold text-[#D4D4DC] mb-1">
                   Dietary Preference
                 </label>
                 <select
                   value={dietary}
                   onChange={(e) => setDietary(e.target.value as DietaryPreference)}
-                  className="w-full px-3 py-2 text-sm border border-[#E9CEBA] rounded-lg bg-[#FFF7F0]"
+                  className="w-full px-3 py-2 text-sm border border-[#2C2C38] rounded-lg bg-[#14141C] text-[#FAFAFA]"
                 >
                   <option value="none">No restriction</option>
                   <option value="veg">Vegetarian</option>
@@ -456,7 +536,7 @@ export function AuthModal({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#4A2515] mb-1">
+                <label className="block text-xs font-semibold text-[#D4D4DC] mb-1">
                   Group Size
                 </label>
                 <input
@@ -465,13 +545,13 @@ export function AuthModal({
                   max={20}
                   value={groupSize}
                   onChange={(e) => setGroupSize(Number(e.target.value) || 1)}
-                  className="w-full px-3 py-2 text-sm bg-[#FFF7F0] border border-[#E9CEBA] rounded-lg tabular-nums"
+                  className="w-full px-3 py-2 text-sm bg-[#14141C] border border-[#2C2C38] text-[#FAFAFA] rounded-lg tabular-nums"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#4A2515] mb-1">
+              <label className="block text-xs font-semibold text-[#D4D4DC] mb-1">
                 Accessibility Needs
               </label>
               <input
@@ -479,12 +559,12 @@ export function AuthModal({
                 value={accessibilityNeeds}
                 onChange={(e) => setAccessibilityNeeds(e.target.value)}
                 placeholder="e.g., Wheelchair ramps, minimal stairs"
-                className="w-full px-3 py-2 text-sm bg-[#FFF7F0] border border-[#E9CEBA] rounded-lg"
+                className="w-full px-3 py-2 text-sm bg-[#14141C] border border-[#2C2C38] text-[#FAFAFA] placeholder:text-[#6E6E80] rounded-lg"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#4A2515] mb-1">
+              <label className="block text-xs font-semibold text-[#D4D4DC] mb-1">
                 Travel Purpose
               </label>
               <input
@@ -492,14 +572,14 @@ export function AuthModal({
                 value={travelPurpose}
                 onChange={(e) => setTravelPurpose(e.target.value)}
                 placeholder="e.g., First time in Andhra Pradesh, heritage + street food"
-                className="w-full px-3 py-2 text-sm bg-[#FFF7F0] border border-[#E9CEBA] rounded-lg"
+                className="w-full px-3 py-2 text-sm bg-[#14141C] border border-[#2C2C38] text-[#FAFAFA] placeholder:text-[#6E6E80] rounded-lg"
               />
             </div>
 
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-2.5 px-4 rounded-lg bg-[#9A3412] hover:bg-[#7C2D12] text-white text-sm font-semibold transition-colors"
+              className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-[#EA580C] to-[#C2410C] hover:from-[#C2410C] hover:to-[#9A3412] text-white text-sm font-bold transition-all"
             >
               {busy ? 'Saving...' : 'Save Traveler Preferences'}
             </button>

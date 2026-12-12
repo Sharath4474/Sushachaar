@@ -1,15 +1,24 @@
-import { ShieldCheck, Shield } from 'lucide-react';
+import { Shield, ShieldCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { VerificationBadge, VerificationLevel } from '../types/sushachaar';
 
 export function GuideAvatar({
   name,
   color,
+  photoUrl,
   size = 'md',
 }: {
   name: string;
   color: string;
+  photoUrl?: string | null;
   size?: 'sm' | 'md' | 'lg';
 }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [photoUrl]);
+
   const cleanName = name.replace(/\s*\(Sample\)/i, '').trim();
   const initials = cleanName
     .split(/\s+/)
@@ -24,10 +33,26 @@ export function GuideAvatar({
         ? 'w-10 h-10 text-sm'
         : 'w-14 h-14 text-lg';
 
+  if (photoUrl && !imgFailed) {
+    return (
+      <div
+        className={`${sizeClass} rounded-xl overflow-hidden shrink-0 border border-white/15 bg-[#14141C]`}
+      >
+        <img
+          src={photoUrl}
+          alt={`${cleanName} portrait`}
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          className="w-full h-full object-cover"
+        />
+      </div>
+    );
+  }
+
   return (
     <div
-      className={`${sizeClass} rounded-xl flex items-center justify-center font-semibold text-white shrink-0 select-none border border-[#431407]/15`}
-      style={{ backgroundColor: color || '#9A3412' }}
+      className={`${sizeClass} rounded-xl flex items-center justify-center font-bold text-white shrink-0 select-none border border-white/15`}
+      style={{ backgroundColor: color || '#C2410C' }}
       aria-hidden="true"
     >
       {initials || 'SG'}
@@ -51,13 +76,13 @@ export function VerificationStatusText({
 
   const toneClass =
     level === 3
-      ? 'text-emerald-800'
+      ? 'text-emerald-400'
       : level === 2
-        ? 'text-[#9A3412]'
-        : 'text-[#C2410C]';
+        ? 'text-[#FB923C]'
+        : 'text-[#F97316]';
 
   return (
-    <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${toneClass} whitespace-nowrap`}>
+    <span className={`inline-flex items-center gap-1.5 text-xs font-bold ${toneClass} whitespace-nowrap`}>
       {level >= 2 ? (
         <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
       ) : (

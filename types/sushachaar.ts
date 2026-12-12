@@ -2,15 +2,19 @@ import { z } from 'zod';
 
 export type UserRole = 'traveler' | 'guide' | 'admin';
 export type UiLanguage = 'en' | 'te' | 'hi';
-export type TravelerType =
-  | 'international'
-  | 'domestic'
-  | 'nri'
-  | 'pilgrim'
-  | 'family'
-  | 'solo_woman'
-  | 'senior'
-  | 'layover';
+export const TRAVELER_TYPE_VALUES = [
+  'general',
+  'international',
+  'domestic',
+  'nri',
+  'pilgrim',
+  'family',
+  'solo_woman',
+  'senior',
+  'layover',
+] as const;
+
+export type TravelerType = (typeof TRAVELER_TYPE_VALUES)[number];
 export type DietaryPreference = 'veg' | 'vegan' | 'jain' | 'halal' | 'none';
 export type LanguageProficiency = 'basic' | 'conversational' | 'fluent';
 export type VerificationBadge = 'basic' | 'verified' | 'trusted';
@@ -64,9 +68,10 @@ export interface VisitorSupportContent {
 
 export interface Destination {
   id: string;
-  slug: 'hyderabad' | 'visakhapatnam' | 'vijayawada' | 'tirupati' | 'rajahmundry' | 'araku';
+  slug: string;
   name: string;
   stateRegion: string;
+  cityTier?: 'major' | 'minor';
   intro: string;
   bestTimeToVisit: string;
   etiquetteTips: string[];
@@ -157,6 +162,7 @@ export interface GuideAvailability {
 
 export interface GuideProfile {
   userId: string;
+  ownerUid?: string;
   fullName: string;
   destinationId: string;
   homeCity: string;
@@ -164,6 +170,7 @@ export interface GuideProfile {
   collegeEmail: string;
   ageConfirmed18Plus: boolean;
   avatarColor: string;
+  photoUrl?: string | null;
   verificationLevel: VerificationLevel;
   verificationBadge: VerificationBadge;
   expertise: string[];
@@ -367,16 +374,7 @@ export const VerifyOtpSchema = z.object({
 export const MatchQuerySchema = z.object({
   destinationId: z.string().min(1),
   languageName: z.string().min(1),
-  travelerType: z.enum([
-    'international',
-    'domestic',
-    'nri',
-    'pilgrim',
-    'family',
-    'solo_woman',
-    'senior',
-    'layover',
-  ]),
+  travelerType: z.enum(TRAVELER_TYPE_VALUES),
   budgetPerDayInr: z.number().positive().optional(),
   date: z.string().optional(),
   womenOnly: z.boolean().optional(),
@@ -394,16 +392,7 @@ export const CreateBookingSchema = z.object({
   endDate: z.string().min(8),
   groupSize: z.number().int().min(1).max(20),
   preferredLanguage: z.string().min(1),
-  travelerType: z.enum([
-    'international',
-    'domestic',
-    'nri',
-    'pilgrim',
-    'family',
-    'solo_woman',
-    'senior',
-    'layover',
-  ]),
+  travelerType: z.enum(TRAVELER_TYPE_VALUES),
   meetingPointName: z.string().min(3),
   meetingTime: z.string().min(3),
   meetingLat: z.number(),
@@ -423,15 +412,6 @@ export const AiPlanInputSchema = z.object({
   interests: z.array(z.string()).min(1),
   dietary: z.enum(['veg', 'vegan', 'jain', 'halal', 'none']),
   accessibilityNeeds: z.string().max(240),
-  travelerType: z.enum([
-    'international',
-    'domestic',
-    'nri',
-    'pilgrim',
-    'family',
-    'solo_woman',
-    'senior',
-    'layover',
-  ]),
+  travelerType: z.enum(TRAVELER_TYPE_VALUES),
   outputLanguage: z.string().min(2),
 });

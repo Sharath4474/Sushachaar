@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { SUPPORTED_LANGUAGES } from '../lib/config';
 import { formatApproxBundle } from '../lib/currency';
 import { filterGuidesByLanguage } from '../lib/matching';
+import { fetchPublishedExperiencePacksFromFirestore } from '../lib/firestoreData';
 import type {
   Circuit,
   Destination,
@@ -16,11 +17,13 @@ import { LocalNumbersVoiceCard } from './LocalNumbersVoiceCard';
 
 export function DestinationDetailView({
   slug,
+  allGuides = [],
   onBack,
   onFindGuides,
   onSelectGuide,
 }: {
   slug: string;
+  allGuides?: GuideProfile[];
   onBack: () => void;
   onFindGuides: (destinationId: string, languageName?: string) => void;
   onSelectGuide: (guideId: string, packId?: string) => void;
@@ -39,19 +42,32 @@ export function DestinationDetailView({
     let active = true;
     setLoading(true);
     setError(null);
-    fetch(`/api/destinations/${encodeURIComponent(slug)}`)
-      .then(async (r) => {
+    Promise.all([
+      fetch(`/api/destinations/${encodeURIComponent(slug)}`).then(async (r) => {
         const d = await r.json();
         if (!r.ok) throw new Error(d.error || 'Failed to load destination');
         return d;
-      })
-      .then((d) => {
+      }),
+      fetchPublishedExperiencePacksFromFirestore().catch(() => [] as ExperiencePack[]),
+    ])
+      .then(([d, fsPacks]) => {
         if (!active) return;
-        setDestination(d.destination);
+        const dest: Destination = d.destination;
+        setDestination(dest);
         setPlaces(d.places || []);
         setCircuits(d.circuits || []);
-        setPacks(d.experiencePacks || []);
-        setGuides(d.guides || []);
+        const destFsPacks = fsPacks.filter((p) => p.destinationId === dest.id);
+        const seedPacks: ExperiencePack[] = d.experiencePacks || [];
+        const packMap = new Map<string, ExperiencePack>();
+        for (const p of seedPacks) packMap.set(p.id, p);
+        for (const p of destFsPacks) packMap.set(p.id, p);
+        setPacks(Array.from(packMap.values()));
+
+        const destGuidesFromAll = allGuides.filter((g) => g.destinationId === dest.id);
+        const guideMap = new Map<string, GuideProfile>();
+        for (const g of (d.guides || []) as GuideProfile[]) guideMap.set(g.userId, g);
+        for (const g of destGuidesFromAll) guideMap.set(g.userId, g);
+        setGuides(Array.from(guideMap.values()));
       })
       .catch((err) => {
         if (!active) return;
@@ -63,7 +79,7 @@ export function DestinationDetailView({
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, allGuides]);
 
   function speakPhrase(text: string, langCode: string) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -77,8 +93,8 @@ export function DestinationDetailView({
   if (loading) {
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 space-y-6">
-        <div className="h-8 w-48 bg-[#FBECE0] rounded-lg animate-pulse" />
-        <div className="h-64 bg-[#FBECE0] rounded-2xl animate-pulse" />
+        <div className="h-8 w-48 bg-[#14141C] rounded-lg animate-pulse" />
+        <div className="h-64 bg-[#14141C] rounded-2xl animate-pulse" />
       </div>
     );
   }
@@ -86,11 +102,11 @@ export function DestinationDetailView({
   if (error || !destination) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-12 text-center space-y-4">
-        <p className="text-red-700 font-medium">{error || 'Destination not found'}</p>
+        <p className="text-red-400 font-semibold">{error || 'Destination not found'}</p>
         <button
           type="button"
           onClick={onBack}
-          className="px-4 py-2 rounded-lg bg-[#9A3412] text-white text-sm font-semibold"
+          className="px-4 py-2 rounded-lg bg-[#EA580C] text-white text-sm font-bold"
         >
           Back to Explore
         </button>
@@ -108,11 +124,11 @@ export function DestinationDetailView({
   }));
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-10">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-10 sushachaar-reveal">
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#9A3412] hover:text-[#EA580C]"
+        className="inline-flex items-center gap-1.5 text-sm font-bold text-[#FB923C] hover:text-[#FDBA74] transition-colors"
       >
         <ArrowLeft className="w-4 h-4" aria-hidden="true" />
         <span>All Destinations</span>
@@ -120,48 +136,48 @@ export function DestinationDetailView({
 
       {/* City Header */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-        <div className="lg:col-span-7 bg-[#FFFDFB] border border-[#E9CEBA] rounded-2xl p-6 sm:p-8 flex flex-col justify-between">
+        <div className="lg:col-span-7 bg-[#0C0C11] border border-[#24242F] rounded-2xl p-6 sm:p-8 flex flex-col justify-between">
           <div>
-            <div className="text-xs font-bold text-[#9A3412]">
+            <div className="text-xs font-bold text-[#FB923C]">
               <span>{destination.stateRegion}</span>
               <span aria-hidden="true"> · </span>
               <span>Sample Data (verify hours &amp; fees)</span>
             </div>
-            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-[-0.025em] text-[#361005] mt-1">
+            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-[-0.025em] text-[#FAFAFA] mt-1">
               {destination.name}
             </h1>
-            <p className="mt-3 text-base font-medium text-[#4A2515] leading-relaxed">{destination.intro}</p>
+            <p className="mt-3 text-base font-medium text-[#D4D4DC] leading-relaxed">{destination.intro}</p>
 
             <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-              <div className="p-3.5 rounded-xl bg-[#FFF7F0] border border-[#E9CEBA]">
-                <div className="font-extrabold text-[#361005] flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-[#EA580C]" aria-hidden="true" />
+              <div className="p-3.5 rounded-xl bg-[#121218] border border-[#24242F]">
+                <div className="font-extrabold text-[#FAFAFA] flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-[#FB923C]" aria-hidden="true" />
                   <span>Best Time to Visit</span>
                 </div>
-                <p className="mt-1 font-medium text-[#4A2515]">{destination.bestTimeToVisit}</p>
+                <p className="mt-1 font-medium text-[#D4D4DC]">{destination.bestTimeToVisit}</p>
               </div>
-              <div className="p-3.5 rounded-xl bg-[#FFF3E6] border border-[#F0B482]">
-                <div className="font-extrabold text-[#9A3412] flex items-center gap-1.5">
+              <div className="p-3.5 rounded-xl bg-[#1C1410] border border-[#3F2A1D]">
+                <div className="font-extrabold text-[#FB923C] flex items-center gap-1.5">
                   <Info className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Festival &amp; Event Notes (Verify Dates)</span>
                 </div>
-                <p className="mt-1 font-medium text-[#7C2D12]">{destination.festivalNotes}</p>
+                <p className="mt-1 font-medium text-[#FDBA74]">{destination.festivalNotes}</p>
               </div>
             </div>
 
             {destination.slug === 'tirupati' && (
-              <div className="mt-4 p-3.5 rounded-xl bg-[#FBECE0] border border-[#E9CEBA] text-xs font-medium text-[#361005]">
-                <strong>Tirupati Companion Policy:</strong> Student guides here provide language and navigation assistance only. They never sell, arrange, or expedite temple darshan tickets.
+              <div className="mt-4 p-3.5 rounded-xl bg-[#14141C] border border-[#2E2E3A] text-xs font-medium text-[#D4D4DC]">
+                <strong className="text-[#FAFAFA]">Tirupati Companion Policy:</strong> Student guides here provide language and navigation assistance only. They never sell, arrange, or expedite temple darshan tickets.
               </div>
             )}
             {destination.slug === 'araku' && (
-              <div className="mt-4 p-3.5 rounded-xl bg-[#FBECE0] border border-[#E9CEBA] text-xs font-medium text-[#361005]">
-                <strong>Day-Trip Origin Note:</strong> Araku guides are based in Visakhapatnam (~115 km away) and operate organized Araku Valley day-trip packs.
+              <div className="mt-4 p-3.5 rounded-xl bg-[#14141C] border border-[#2E2E3A] text-xs font-medium text-[#D4D4DC]">
+                <strong className="text-[#FAFAFA]">Day-Trip Origin Note:</strong> Araku guides are based in Visakhapatnam (~115 km away) and operate organized Araku Valley day-trip packs.
               </div>
             )}
           </div>
 
-          <div className="mt-6 pt-5 border-t border-[#E9CEBA] flex flex-wrap gap-3">
+          <div className="mt-6 pt-5 border-t border-[#24242F] flex flex-wrap gap-3">
             <button
               type="button"
               onClick={() => onFindGuides(destination.id)}
@@ -172,12 +188,12 @@ export function DestinationDetailView({
           </div>
         </div>
 
-        <div className="lg:col-span-5 rounded-2xl overflow-hidden border border-[#E9CEBA] min-h-[260px]">
+        <div className="lg:col-span-5 rounded-2xl overflow-hidden border border-[#24242F] min-h-[260px] bg-[#0C0C11]">
           <img
             src={destination.heroImageUrl}
             alt={destination.name}
             referrerPolicy="no-referrer"
-            className="w-full h-full object-cover"
+            className="w-full h-full object-cover transition-transform duration-700 hover:scale-[1.03]"
           />
         </div>
       </div>
@@ -185,36 +201,36 @@ export function DestinationDetailView({
       {/* Places + Map */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         <div className="lg:col-span-6 space-y-4">
-          <h2 className="text-2xl font-extrabold text-[#361005]">
+          <h2 className="text-2xl font-extrabold text-[#FAFAFA]">
             Notable Attractions ({places.length} Sample Stops)
           </h2>
           <div className="space-y-3">
             {places.map((p, idx) => (
-              <div key={p.id} className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-xl p-4">
+              <div key={p.id} className="bg-[#0C0C11] border border-[#24242F] hover:border-[#3A3A48] rounded-xl p-4 transition-colors">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="text-xs font-bold text-[#9A3412]">
+                    <div className="text-xs font-bold text-[#FB923C]">
                       <span>Stop {idx + 1}</span>
                       <span aria-hidden="true"> · </span>
                       <span className="capitalize">{p.category}</span>
                       {p.suggestionOnly && (
                         <>
                           <span aria-hidden="true"> · </span>
-                          <span className="text-[#C2410C] font-extrabold">
+                          <span className="text-[#FDBA74] font-extrabold">
                             Suggestion only (not bookable)
                           </span>
                         </>
                       )}
                     </div>
-                    <h3 className="text-base font-extrabold text-[#361005] mt-0.5">{p.name}</h3>
-                    <p className="text-sm font-medium text-[#4A2515] mt-1">{p.description}</p>
-                    <p className="text-xs font-semibold text-[#6B3B22] mt-1.5">{p.hoursNote}</p>
+                    <h3 className="text-base font-extrabold text-[#FAFAFA] mt-0.5">{p.name}</h3>
+                    <p className="text-sm font-medium text-[#D4D4DC] mt-1">{p.description}</p>
+                    <p className="text-xs font-semibold text-[#A1A1B0] mt-1.5">{p.hoursNote}</p>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-xs font-mono font-semibold text-[#9A3412] tabular-nums">
+                    <div className="text-xs font-mono font-bold text-[#FB923C] tabular-nums">
                       {p.estEntryInr > 0 ? `~₹${p.estEntryInr}` : 'Free entry'}
                     </div>
-                    <div className="text-[11px] text-[#854D32] tabular-nums">
+                    <div className="text-[11px] text-[#A1A1B0] tabular-nums">
                       ~{p.estDurationMins} mins
                     </div>
                   </div>
@@ -226,7 +242,7 @@ export function DestinationDetailView({
 
         <div className="lg:col-span-6 space-y-6">
           <div>
-            <h2 className="text-xl font-bold text-[#431407] mb-3">
+            <h2 className="text-xl font-extrabold text-[#FAFAFA] mb-3">
               OpenStreetMap Landmark Overview
             </h2>
             <LeafletMap
@@ -239,19 +255,19 @@ export function DestinationDetailView({
           </div>
 
           <div className="space-y-3">
-            <h2 className="text-xl font-bold text-[#431407]">Curated Circuits</h2>
+            <h2 className="text-xl font-extrabold text-[#FAFAFA]">Curated Circuits</h2>
             {circuits.map((c) => (
-              <div key={c.id} className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-xl p-4">
-                <div className="text-xs text-[#854D32]">
+              <div key={c.id} className="bg-[#0C0C11] border border-[#24242F] rounded-xl p-4">
+                <div className="text-xs text-[#FB923C] font-semibold">
                   <span>{c.theme}</span>
                   <span aria-hidden="true"> · </span>
                   <span>{c.durationLabel}</span>
                   <span aria-hidden="true"> · </span>
                   <span>Recommended start {c.recommendedStartTime}</span>
                 </div>
-                <h3 className="text-base font-bold text-[#431407] mt-1">{c.title}</h3>
-                <p className="text-sm text-[#6B3B22] mt-1">{c.summary}</p>
-                <div className="mt-2.5 flex flex-wrap gap-2 text-xs text-[#4A2515]">
+                <h3 className="text-base font-extrabold text-[#FAFAFA] mt-1">{c.title}</h3>
+                <p className="text-sm text-[#D4D4DC] mt-1">{c.summary}</p>
+                <div className="mt-2.5 flex flex-wrap gap-2 text-xs text-[#A1A1B0]">
                   {c.stops.map((st) => {
                     const placeName = places.find((p) => p.id === st.placeId)?.name || 'Stop';
                     return (
@@ -269,7 +285,7 @@ export function DestinationDetailView({
 
       {/* Fixed-Price Experience Packs */}
       <section className="space-y-4">
-        <h2 className="text-xl font-bold text-[#431407]">Fixed-Price Experience Packs</h2>
+        <h2 className="text-xl font-extrabold text-[#FAFAFA]">Fixed-Price Experience Packs</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {packs.map((pack) => {
             const totalInr = pack.basePriceInr + pack.platformFeeInr;
@@ -277,33 +293,33 @@ export function DestinationDetailView({
             return (
               <div
                 key={pack.id}
-                className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-xl p-5 flex flex-col justify-between"
+                className="bg-[#0C0C11] border border-[#24242F] hover:border-[#3A3A48] rounded-xl p-5 flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5"
               >
                 <div>
-                  <div className="text-xs text-[#854D32]">
+                  <div className="text-xs text-[#A1A1B0]">
                     <span>{pack.durationHours} hrs</span>
                     <span aria-hidden="true"> · </span>
                     <span>Meet at {pack.meetingPointName}</span>
                     {pack.isLayoverFriendly && (
                       <>
                         <span aria-hidden="true"> · </span>
-                        <span className="font-semibold text-[#C2410C]">Airport Layover Pack</span>
+                        <span className="font-bold text-[#FB923C]">Airport Layover Pack</span>
                       </>
                     )}
                   </div>
-                  <h3 className="text-lg font-bold text-[#431407] mt-1">{pack.title}</h3>
-                  <p className="text-sm text-[#6B3B22] mt-1.5">{pack.description}</p>
+                  <h3 className="text-lg font-extrabold text-[#FAFAFA] mt-1">{pack.title}</h3>
+                  <p className="text-sm text-[#D4D4DC] mt-1.5">{pack.description}</p>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-[#E9CEBA] flex items-center justify-between gap-4">
+                <div className="mt-4 pt-3 border-t border-[#24242F] flex items-center justify-between gap-4">
                   <div>
-                    <div className="text-sm font-bold text-[#431407] tabular-nums">
+                    <div className="text-sm font-extrabold text-[#FAFAFA] tabular-nums">
                       {money.inrFormatted}{' '}
-                      <span className="text-xs font-normal text-[#854D32]">
+                      <span className="text-xs font-normal text-[#A1A1B0]">
                         (includes ₹{pack.platformFeeInr} platform fee)
                       </span>
                     </div>
-                    <div className="text-[11px] text-[#854D32] tabular-nums">
+                    <div className="text-[11px] text-[#A1A1B0] tabular-nums">
                       {money.combinedApproxLine}
                     </div>
                   </div>
@@ -319,7 +335,7 @@ export function DestinationDetailView({
                         onFindGuides(destination.id);
                       }
                     }}
-                    className="px-4 py-2 rounded-lg bg-[#9A3412] hover:bg-[#7C2D12] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                    className="px-4 py-2 rounded-lg bg-[#C2410C] hover:bg-[#EA580C] text-white text-xs font-bold transition-colors whitespace-nowrap"
                   >
                     {selectedLanguage ? 'Book Pack' : 'Select Language to Book'}
                   </button>
@@ -331,40 +347,40 @@ export function DestinationDetailView({
       </section>
 
       {/* First-Time Visitor Support + Useful Phrases */}
-      <section className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-2xl p-6 sm:p-8 space-y-6">
+      <section className="bg-[#0C0C11] border border-[#24242F] rounded-2xl p-6 sm:p-8 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-extrabold text-[#361005]">
+            <h2 className="text-2xl font-extrabold text-[#FAFAFA]">
               First-Time Visitor Support &amp; Etiquette ({destination.name})
             </h2>
-            <p className="text-xs sm:text-sm font-medium text-[#4A2515] mt-0.5">
+            <p className="text-xs sm:text-sm font-medium text-[#A1A1B0] mt-0.5">
               Practical arrival, dress code, food, health, and phrase basics.
             </p>
           </div>
-          <div className="flex gap-1 p-1 bg-[#FBECE0] rounded-lg">
+          <div className="flex gap-1 p-1 bg-[#14141C] border border-[#24242F] rounded-lg">
             <button
               type="button"
               onClick={() => setSupportTab('essentials')}
               className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${
-                supportTab === 'essentials' ? 'bg-white text-[#9A3412]' : 'text-[#4A2515]'
+                supportTab === 'essentials' ? 'bg-[#1F1F2A] text-[#FB923C]' : 'text-[#A1A1B0]'
               }`}
             >
               Travel Essentials
             </button>
-              <button
-                type="button"
-                onClick={() => setSupportTab('phrases')}
-                className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${
-                  supportTab === 'phrases' ? 'bg-white text-[#9A3412]' : 'text-[#4A2515]'
-                }`}
-              >
-                Phrases &amp; Numbers (Audio)
-              </button>
+            <button
+              type="button"
+              onClick={() => setSupportTab('phrases')}
+              className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${
+                supportTab === 'phrases' ? 'bg-[#1F1F2A] text-[#FB923C]' : 'text-[#A1A1B0]'
+              }`}
+            >
+              Phrases &amp; Numbers (Audio)
+            </button>
             <button
               type="button"
               onClick={() => setSupportTab('layover')}
               className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${
-                supportTab === 'layover' ? 'bg-white text-[#9A3412]' : 'text-[#4A2515]'
+                supportTab === 'layover' ? 'bg-[#1F1F2A] text-[#FB923C]' : 'text-[#A1A1B0]'
               }`}
             >
               Etiquette &amp; Layover
@@ -374,39 +390,39 @@ export function DestinationDetailView({
 
         {supportTab === 'essentials' && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
-            <div className="p-4 rounded-xl bg-[#FFF7F0] border border-[#E9CEBA]">
-              <h3 className="font-extrabold text-[#361005]">Arrival &amp; Airport/Rail</h3>
-              <p className="text-[#4A2515] font-medium mt-1 text-xs leading-relaxed">
+            <div className="p-4 rounded-xl bg-[#121218] border border-[#24242F]">
+              <h3 className="font-extrabold text-[#FAFAFA]">Arrival &amp; Airport/Rail</h3>
+              <p className="text-[#D4D4DC] font-medium mt-1 text-xs leading-relaxed">
                 {destination.visitorSupport.arrivalTips}
               </p>
             </div>
-            <div className="p-4 rounded-xl bg-[#FFF7F0] border border-[#E9CEBA]">
-              <h3 className="font-extrabold text-[#361005]">Local Transport</h3>
-              <p className="text-[#4A2515] font-medium mt-1 text-xs leading-relaxed">
+            <div className="p-4 rounded-xl bg-[#121218] border border-[#24242F]">
+              <h3 className="font-extrabold text-[#FAFAFA]">Local Transport</h3>
+              <p className="text-[#D4D4DC] font-medium mt-1 text-xs leading-relaxed">
                 {destination.visitorSupport.localTransport}
               </p>
             </div>
-            <div className="p-4 rounded-xl bg-[#FFF7F0] border border-[#E9CEBA]">
-              <h3 className="font-extrabold text-[#361005]">Temple Dress Code</h3>
-              <p className="text-[#4A2515] font-medium mt-1 text-xs leading-relaxed">
+            <div className="p-4 rounded-xl bg-[#121218] border border-[#24242F]">
+              <h3 className="font-extrabold text-[#FAFAFA]">Temple Dress Code</h3>
+              <p className="text-[#D4D4DC] font-medium mt-1 text-xs leading-relaxed">
                 {destination.visitorSupport.templeDressCode}
               </p>
             </div>
-            <div className="p-4 rounded-xl bg-[#FFF7F0] border border-[#E9CEBA]">
-              <h3 className="font-extrabold text-[#361005]">Food &amp; Spice Guide</h3>
-              <p className="text-[#4A2515] font-medium mt-1 text-xs leading-relaxed">
+            <div className="p-4 rounded-xl bg-[#121218] border border-[#24242F]">
+              <h3 className="font-extrabold text-[#FAFAFA]">Food &amp; Spice Guide</h3>
+              <p className="text-[#D4D4DC] font-medium mt-1 text-xs leading-relaxed">
                 {destination.visitorSupport.foodAndSpiceGuide}
               </p>
             </div>
-            <div className="p-4 rounded-xl bg-[#FFF7F0] border border-[#E9CEBA]">
-              <h3 className="font-extrabold text-[#361005]">Water &amp; Health Basics</h3>
-              <p className="text-[#4A2515] font-medium mt-1 text-xs leading-relaxed">
+            <div className="p-4 rounded-xl bg-[#121218] border border-[#24242F]">
+              <h3 className="font-extrabold text-[#FAFAFA]">Water &amp; Health Basics</h3>
+              <p className="text-[#D4D4DC] font-medium mt-1 text-xs leading-relaxed">
                 {destination.visitorSupport.waterAndHealth}
               </p>
             </div>
-            <div className="p-4 rounded-xl bg-[#FFF7F0] border border-[#E9CEBA]">
-              <h3 className="font-extrabold text-[#361005]">Common Scams to Avoid</h3>
-              <p className="text-[#4A2515] font-medium mt-1 text-xs leading-relaxed">
+            <div className="p-4 rounded-xl bg-[#121218] border border-[#24242F]">
+              <h3 className="font-extrabold text-[#FAFAFA]">Common Scams to Avoid</h3>
+              <p className="text-[#D4D4DC] font-medium mt-1 text-xs leading-relaxed">
                 {destination.visitorSupport.commonScams}
               </p>
             </div>
@@ -419,36 +435,36 @@ export function DestinationDetailView({
             {destination.visitorSupport.usefulPhrases.map((phrase, idx) => (
               <div
                 key={idx}
-                className="p-4 rounded-xl bg-[#FFF7F0] border border-[#E9CEBA] grid grid-cols-1 md:grid-cols-3 gap-4 items-center"
+                className="p-4 rounded-xl bg-[#121218] border border-[#24242F] grid grid-cols-1 md:grid-cols-3 gap-4 items-center"
               >
                 <div>
-                  <div className="text-xs font-bold text-[#9A3412]">English</div>
-                  <div className="text-sm font-extrabold text-[#361005]">{phrase.english}</div>
+                  <div className="text-xs font-bold text-[#FB923C]">English</div>
+                  <div className="text-sm font-extrabold text-[#FAFAFA]">{phrase.english}</div>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-xs font-bold text-[#9A3412]">Telugu · {phrase.teluguTranslit}</div>
-                    <div className="text-base font-bold text-[#361005]">{phrase.telugu}</div>
+                    <div className="text-xs font-bold text-[#FB923C]">Telugu · {phrase.teluguTranslit}</div>
+                    <div className="text-base font-bold text-[#FAFAFA]">{phrase.telugu}</div>
                   </div>
                   <button
                     type="button"
                     onClick={() => speakPhrase(phrase.telugu, 'te-IN')}
                     aria-label={`Play Telugu pronunciation for ${phrase.english}`}
-                    className="p-2 rounded-lg border border-[#E9CEBA] bg-white hover:border-[#9A3412] text-[#9A3412]"
+                    className="p-2 rounded-lg border border-[#2E2E3B] bg-[#181822] hover:border-[#FB923C] text-[#FB923C] transition-colors"
                   >
                     <Volume2 className="w-4 h-4" />
                   </button>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-xs font-bold text-[#9A3412]">Hindi · {phrase.hindiTranslit}</div>
-                    <div className="text-base font-bold text-[#361005]">{phrase.hindi}</div>
+                    <div className="text-xs font-bold text-[#FB923C]">Hindi · {phrase.hindiTranslit}</div>
+                    <div className="text-base font-bold text-[#FAFAFA]">{phrase.hindi}</div>
                   </div>
                   <button
                     type="button"
                     onClick={() => speakPhrase(phrase.hindi, 'hi-IN')}
                     aria-label={`Play Hindi pronunciation for ${phrase.english}`}
-                    className="p-2 rounded-lg border border-[#E9CEBA] bg-white hover:border-[#9A3412] text-[#9A3412]"
+                    className="p-2 rounded-lg border border-[#2E2E3B] bg-[#181822] hover:border-[#FB923C] text-[#FB923C] transition-colors"
                   >
                     <Volume2 className="w-4 h-4" />
                   </button>
@@ -460,20 +476,20 @@ export function DestinationDetailView({
 
         {supportTab === 'layover' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
-            <div className="p-4 rounded-xl bg-[#FFF7F0] border border-[#E9CEBA]">
-              <h3 className="font-bold text-[#431407]">Local Etiquette Tips</h3>
-              <ul className="mt-2 space-y-1.5 text-xs text-[#4A2515]">
+            <div className="p-4 rounded-xl bg-[#121218] border border-[#24242F]">
+              <h3 className="font-bold text-[#FAFAFA]">Local Etiquette Tips</h3>
+              <ul className="mt-2 space-y-1.5 text-xs text-[#D4D4DC]">
                 {destination.etiquetteTips.map((tip, i) => (
                   <li key={i}>• {tip}</li>
                 ))}
               </ul>
-              <p className="text-xs text-[#6B3B22] mt-3">
+              <p className="text-xs text-[#A1A1B0] mt-3">
                 {destination.visitorSupport.etiquetteSummary}
               </p>
             </div>
-            <div className="p-4 rounded-xl bg-[#FFF7F0] border border-[#E9CEBA]">
-              <h3 className="font-bold text-[#431407]">Airport Arrival & Layover Support</h3>
-              <p className="text-xs text-[#6B3B22] mt-2 leading-relaxed">
+            <div className="p-4 rounded-xl bg-[#121218] border border-[#24242F]">
+              <h3 className="font-bold text-[#FAFAFA]">Airport Arrival &amp; Layover Support</h3>
+              <p className="text-xs text-[#D4D4DC] mt-2 leading-relaxed">
                 {destination.visitorSupport.airportLayoverInfo ||
                   `Dedicated airport layover express packs are currently offered in Hyderabad (RGIA) and Visakhapatnam (VTZ). For ${destination.name}, guides meet at main rail/bus transit plazas.`}
               </p>
@@ -486,10 +502,10 @@ export function DestinationDetailView({
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-xl font-bold text-[#431407]">
+            <h2 className="text-xl font-extrabold text-[#FAFAFA]">
               Student Companions in {destination.name}
             </h2>
-            <p className="text-xs text-[#6B3B22] mt-0.5">
+            <p className="text-xs text-[#A1A1B0] mt-0.5">
               Select your preferred language below to reveal matching verified student guides in {destination.name}.
             </p>
           </div>
@@ -498,7 +514,7 @@ export function DestinationDetailView({
               aria-label={`Select preferred guide language for ${destination.name}`}
               value={selectedLanguage}
               onChange={(e) => setSelectedLanguage(e.target.value)}
-              className="h-10 px-3 text-sm bg-[#FFF7F0] border border-[#E9CEBA] rounded-lg text-[#2D1206]"
+              className="h-10 px-3 text-sm bg-[#14141C] border border-[#2C2C38] rounded-lg text-[#FAFAFA]"
             >
               <option value="">Choose language...</option>
               {SUPPORTED_LANGUAGES.map((lang) => (
@@ -510,7 +526,7 @@ export function DestinationDetailView({
             <button
               type="button"
               onClick={() => onFindGuides(destination.id, selectedLanguage)}
-              className="text-sm font-semibold text-[#C2410C] hover:text-[#9A3412] whitespace-nowrap"
+              className="text-sm font-bold text-[#FB923C] hover:text-[#FDBA74] whitespace-nowrap"
             >
               Full language matcher →
             </button>
@@ -518,7 +534,7 @@ export function DestinationDetailView({
         </div>
 
         {!selectedLanguage ? (
-          <div className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-xl p-6 text-sm text-[#6B3B22]">
+          <div className="bg-[#0C0C11] border border-[#24242F] rounded-xl p-6 text-sm text-[#A1A1B0]">
             Student guide profiles for {destination.name} stay hidden until you choose your preferred language above.
           </div>
         ) : (
@@ -526,14 +542,14 @@ export function DestinationDetailView({
             const languageGuides = filterGuidesByLanguage(guides, selectedLanguage);
             if (languageGuides.length === 0) {
               return (
-                <div className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-xl p-6 flex flex-wrap items-center justify-between gap-4 text-sm text-[#6B3B22]">
+                <div className="bg-[#0C0C11] border border-[#24242F] rounded-xl p-6 flex flex-wrap items-center justify-between gap-4 text-sm text-[#D4D4DC]">
                   <span>
                     No student guides in {destination.name} currently list {selectedLanguage}. Open the full matcher to compare nearby English or multilingual options.
                   </span>
                   <button
                     type="button"
                     onClick={() => onFindGuides(destination.id)}
-                    className="px-4 py-2 rounded-lg bg-[#9A3412] hover:bg-[#7C2D12] text-white text-xs font-semibold whitespace-nowrap"
+                    className="px-4 py-2 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs font-bold whitespace-nowrap"
                   >
                     Compare options →
                   </button>
@@ -545,30 +561,30 @@ export function DestinationDetailView({
                 {languageGuides.map((g) => {
                   const money = formatApproxBundle(g.pricePerDayInr);
                   return (
-                    <div key={g.userId} className="bg-[#FFFDFB] border border-[#E9CEBA] rounded-xl p-4 flex flex-col justify-between">
+                    <div key={g.userId} className="bg-[#0C0C11] border border-[#24242F] hover:border-[#3A3A48] rounded-xl p-4 flex flex-col justify-between transition-all duration-300">
                       <div>
                         <div className="flex items-center gap-3">
                           <GuideAvatar name={g.fullName} color={g.avatarColor} size="sm" />
                           <div className="min-w-0">
-                            <h3 className="text-sm font-bold text-[#431407] truncate">{g.fullName}</h3>
-                            <p className="text-xs text-[#854D32] truncate">{g.collegeName}</p>
+                            <h3 className="text-sm font-bold text-[#FAFAFA] truncate">{g.fullName}</h3>
+                            <p className="text-xs text-[#A1A1B0] truncate">{g.collegeName}</p>
                           </div>
                         </div>
                         <div className="mt-2">
                           <VerificationStatusText level={g.verificationLevel} badge={g.verificationBadge} />
                         </div>
-                        <p className="mt-2 text-xs text-[#6B3B22]">
+                        <p className="mt-2 text-xs text-[#D4D4DC]">
                           {g.languages.map((l) => l.languageName).join(' · ')}
                         </p>
                       </div>
-                      <div className="mt-3 pt-3 border-t border-[#E9CEBA] flex items-center justify-between">
-                        <div className="text-xs font-bold text-[#431407] tabular-nums">
-                          {money.inrFormatted} <span className="font-normal text-[#854D32]">({money.usdApprox})</span>
+                      <div className="mt-3 pt-3 border-t border-[#24242F] flex items-center justify-between">
+                        <div className="text-xs font-bold text-[#FAFAFA] tabular-nums">
+                          {money.inrFormatted} <span className="font-normal text-[#A1A1B0]">({money.usdApprox})</span>
                         </div>
                         <button
                           type="button"
                           onClick={() => onSelectGuide(g.userId)}
-                          className="text-xs font-semibold text-[#9A3412] hover:text-[#EA580C]"
+                          className="text-xs font-bold text-[#FB923C] hover:text-[#FDBA74]"
                         >
                           <MapPin className="w-3.5 h-3.5 inline mr-1" />
                           View

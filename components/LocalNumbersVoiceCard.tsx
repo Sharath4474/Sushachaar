@@ -107,13 +107,13 @@ export function LocalNumbersVoiceCard() {
   }
 
   return (
-    <div className="p-5 rounded-xl bg-[#FFF7F0] border border-[#E9CEBA] space-y-4">
+    <div className="p-5 rounded-xl bg-[#0F0F15] border border-[#262632] space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-lg font-extrabold text-[#361005]">
+          <h3 className="text-lg font-extrabold text-[#FAFAFA]">
             Speak &amp; Hear Local Numbers (Telugu &amp; Hindi)
           </h3>
-          <p className="text-xs font-semibold text-[#4A2515] mt-0.5">
+          <p className="text-xs font-medium text-[#A1A1B0] mt-0.5">
             Type, tap, or speak any number (0–9999) for markets, auto-rickshaws, and rupee prices.
           </p>
         </div>
@@ -122,7 +122,7 @@ export function LocalNumbersVoiceCard() {
           type="button"
           onClick={handleVoiceListen}
           disabled={listening}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-bold transition-colors disabled:opacity-60 whitespace-nowrap"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gradient-to-r from-[#EA580C] to-[#C2410C] hover:from-[#C2410C] hover:to-[#9A3412] text-white text-xs font-bold transition-all disabled:opacity-60 whitespace-nowrap"
         >
           {listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
           <span>{listening ? 'Listening...' : 'Speak a Number (Mic)'}</span>
@@ -131,7 +131,7 @@ export function LocalNumbersVoiceCard() {
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
         <div className="md:col-span-4 space-y-2">
-          <label htmlFor="local-number-input" className="block text-xs font-bold text-[#361005]">
+          <label htmlFor="local-number-input" className="block text-xs font-bold text-[#D4D4DC]">
             Number / Rupees (0–9999)
           </label>
           <input
@@ -141,35 +141,35 @@ export function LocalNumbersVoiceCard() {
             max={9999}
             value={numberInput}
             onChange={(e) => setNumberInput(e.target.value)}
-            className="w-full h-11 px-3 text-lg font-mono font-bold bg-[#FFFDFB] border border-[#E9CEBA] rounded-lg text-[#361005] tabular-nums"
+            className="w-full h-11 px-3 text-lg font-mono font-bold bg-[#14141D] border border-[#2E2E3B] rounded-lg text-[#FAFAFA] tabular-nums"
           />
         </div>
 
-        <div className="md:col-span-4 p-3.5 rounded-xl bg-[#FFFDFB] border border-[#E9CEBA] flex items-center justify-between gap-2">
+        <div className="md:col-span-4 p-3.5 rounded-xl bg-[#13131B] border border-[#282835] flex items-center justify-between gap-2">
           <div>
-            <div className="text-xs font-bold text-[#9A3412]">Telugu · {localized.teluguTranslit}</div>
-            <div className="text-lg font-bold text-[#361005] mt-0.5">{localized.teluguScript}</div>
+            <div className="text-xs font-bold text-[#FB923C]">Telugu · {localized.teluguTranslit}</div>
+            <div className="text-lg font-bold text-[#FAFAFA] mt-0.5">{localized.teluguScript}</div>
           </div>
           <button
             type="button"
             onClick={() => speakLocalizedText(localized.teluguScript, 'te-IN')}
             aria-label={`Speak ${localized.value} in Telugu`}
-            className="p-2 rounded-lg border border-[#E9CEBA] bg-[#FFF7F0] hover:border-[#9A3412] text-[#9A3412]"
+            className="p-2 rounded-lg border border-[#2E2E3B] bg-[#1A1A24] hover:border-[#FB923C] text-[#FB923C] transition-colors"
           >
             <Volume2 className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="md:col-span-4 p-3.5 rounded-xl bg-[#FFFDFB] border border-[#E9CEBA] flex items-center justify-between gap-2">
+        <div className="md:col-span-4 p-3.5 rounded-xl bg-[#13131B] border border-[#282835] flex items-center justify-between gap-2">
           <div>
-            <div className="text-xs font-bold text-[#9A3412]">Hindi · {localized.hindiTranslit}</div>
-            <div className="text-lg font-bold text-[#361005] mt-0.5">{localized.hindiScript}</div>
+            <div className="text-xs font-bold text-[#FB923C]">Hindi · {localized.hindiTranslit}</div>
+            <div className="text-lg font-bold text-[#FAFAFA] mt-0.5">{localized.hindiScript}</div>
           </div>
           <button
             type="button"
             onClick={() => speakLocalizedText(localized.hindiScript, 'hi-IN')}
             aria-label={`Speak ${localized.value} in Hindi`}
-            className="p-2 rounded-lg border border-[#E9CEBA] bg-[#FFF7F0] hover:border-[#9A3412] text-[#9A3412]"
+            className="p-2 rounded-lg border border-[#2E2E3B] bg-[#1A1A24] hover:border-[#FB923C] text-[#FB923C] transition-colors"
           >
             <Volume2 className="w-4 h-4" />
           </button>
@@ -177,13 +177,13 @@ export function LocalNumbersVoiceCard() {
       </div>
 
       {voiceFeedback && (
-        <p className="text-xs text-[#7C2D12] bg-[#FBECE0] border border-[#E9CEBA] rounded-lg px-3 py-2">
+        <p className="text-xs text-[#FDBA74] bg-[#1C1410] border border-[#3F2A1D] rounded-lg px-3 py-2">
           {voiceFeedback}
         </p>
       )}
 
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        <span className="text-xs font-medium text-[#6B3B22]">Quick numbers:</span>
+        <span className="text-xs font-semibold text-[#A1A1B0]">Quick numbers:</span>
         {QUICK_TRAVEL_NUMBERS.map((n) => (
           <button
             key={n}
@@ -193,10 +193,10 @@ export function LocalNumbersVoiceCard() {
               const conv = formatNumberInTeluguAndHindi(n);
               speakLocalizedText(conv.teluguScript, 'te-IN');
             }}
-            className={`px-2.5 py-1 rounded-md text-xs font-mono font-semibold border transition-colors tabular-nums ${
+            className={`px-2.5 py-1 rounded-md text-xs font-mono font-bold border transition-colors tabular-nums ${
               numericValue === n
-                ? 'bg-[#9A3412] text-white border-[#9A3412]'
-                : 'bg-[#FFFDFB] text-[#4A2515] border-[#E9CEBA] hover:border-[#C2410C]'
+                ? 'bg-[#EA580C] text-white border-[#EA580C]'
+                : 'bg-[#14141C] text-[#D4D4DC] border-[#2C2C38] hover:border-[#FB923C]'
             }`}
           >
             {n}

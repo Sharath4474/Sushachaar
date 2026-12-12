@@ -49,21 +49,21 @@ export function NetflixBrandIntro({ tagline, onComplete }: NetflixBrandIntroProp
     <div
       role="dialog"
       aria-label="Sushachaar brand intro"
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-[#160502] text-[#FFF8F2] transition-[opacity,transform] duration-300 ease-out ${
+      className={`fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-[#020204] text-[#FAFAFA] transition-[opacity,transform] duration-300 ease-out ${
         exiting ? 'opacity-0 scale-[1.85] pointer-events-none' : 'opacity-100 scale-100'
       }`}
     >
-      {/* Warm Varanasi ember radial glow */}
+      {/* Warm ember radial glow on pitch obsidian */}
       <div
         aria-hidden="true"
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'radial-gradient(circle at 50% 44%, rgba(234, 88, 12, 0.42) 0%, rgba(124, 45, 18, 0.26) 36%, rgba(22, 5, 2, 0.97) 75%)',
+            'radial-gradient(circle at 50% 44%, rgba(234, 88, 12, 0.36) 0%, rgba(124, 45, 18, 0.2) 34%, rgba(2, 2, 4, 0.98) 76%)',
         }}
       />
 
-      {/* Netflix-inspired vertical Varanasi spectrum light streaks */}
+      {/* Netflix-inspired vertical ember spectrum light streaks */}
       <div
         aria-hidden="true"
         className="absolute inset-0 flex items-center justify-center pointer-events-none overflow-hidden"
@@ -89,7 +89,7 @@ export function NetflixBrandIntro({ tagline, onComplete }: NetflixBrandIntroProp
         <button
           type="button"
           onClick={handleSkip}
-          className="px-4 py-2 rounded-lg bg-[#431407]/85 border border-[#C2410C]/60 hover:bg-[#7C2D12] text-[#FFF8F2] text-xs font-semibold transition-colors whitespace-nowrap"
+          className="px-4 py-2 rounded-lg bg-[#111116]/90 border border-[#EA580C]/50 hover:bg-[#1C120C] text-[#FAFAFA] text-xs font-bold transition-colors whitespace-nowrap"
         >
           Skip intro
         </button>

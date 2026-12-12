@@ -170,3 +170,23 @@ test('no student guides are returned until both place and language are selected'
   assert.equal(filterGuidesByLanguage(guides, '').length, 0);
   assert.equal(filterGuidesByLanguage(guides, 'English').length, 1);
 });
+
+test('general traveler type validates and matches local student guides cleanly', async () => {
+  const { MatchQuerySchema } = await import('../types/sushachaar');
+  const parsed = MatchQuerySchema.safeParse({
+    destinationId: 'dest-hyd',
+    languageName: 'English',
+    travelerType: 'general',
+  });
+  assert.equal(parsed.success, true);
+
+  const guide = makeGuide({ userId: 'g-gen' });
+  const result = rankGuidesForTraveler([guide], {
+    destinationId: 'dest-hyd',
+    languageName: 'English',
+    travelerType: 'general',
+  });
+  assert.equal(result.bestMatches.length, 1);
+  assert.equal(result.bestMatches[0].guide.userId, 'g-gen');
+});
+

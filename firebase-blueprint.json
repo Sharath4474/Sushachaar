@@ -1,0 +1,1009 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Non-PII public/member account metadata stored at /users/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name of the user."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["traveler", "guide"],
+          "description": "Self-selectable role (never admin)."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Profile avatar URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": ["uid", "fullName", "role", "photoURL", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Private PII and traveler preferences isolated under /users/{uid}/private/info.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Private user email."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Private user phone number."
+        },
+        "nationality": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Traveler nationality."
+        },
+        "uiLanguage": {
+          "type": "string",
+          "enum": ["en", "te", "hi"],
+          "description": "Preferred UI locale."
+        },
+        "preferredGuideLanguage": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Preferred guide spoken language."
+        },
+        "travelerType": {
+          "type": "string",
+          "enum": ["general", "international", "domestic", "nri", "pilgrim", "family", "solo_woman", "senior", "layover"],
+          "description": "Traveler category."
+        },
+        "dietary": {
+          "type": "string",
+          "enum": ["veg", "vegan", "jain", "halal", "none"],
+          "description": "Dietary preference."
+        },
+        "accessibilityNeeds": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Accessibility notes."
+        },
+        "groupSize": {
+          "type": "integer",
+          "description": "Typical group size (1-20)."
+        },
+        "travelPurpose": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Summary of travel purpose."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "phone",
+        "nationality",
+        "uiLanguage",
+        "preferredGuideLanguage",
+        "travelerType",
+        "dietary",
+        "accessibilityNeeds",
+        "groupSize",
+        "travelPurpose",
+        "updatedAt"
+      ]
+    },
+    "AdminRoleMarker": {
+      "title": "AdminRoleMarker",
+      "description": "Trusted admin role marker document stored at /admins/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    },
+    "GuideProfileDoc": {
+      "title": "GuideProfileDoc",
+      "description": "Public student companion guide profile (no private PII) stored at /guideProfiles/{guideId}.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "destinationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "homeCity": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "collegeName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "ageConfirmed18Plus": {
+          "type": "boolean"
+        },
+        "avatarColor": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "verificationLevel": {
+          "type": "integer"
+        },
+        "verificationBadge": {
+          "type": "string",
+          "enum": ["basic", "verified", "trusted"]
+        },
+        "expertise": {
+          "type": "array"
+        },
+        "pricePerDayInr": {
+          "type": "integer"
+        },
+        "womenOnlyOption": {
+          "type": "boolean"
+        },
+        "seniorFriendly": {
+          "type": "boolean"
+        },
+        "wheelchairSupport": {
+          "type": "boolean"
+        },
+        "vegFoodKnowledge": {
+          "type": "boolean"
+        },
+        "pilgrimageExperience": {
+          "type": "boolean"
+        },
+        "codeOfConductAcceptedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "avgRating": {
+          "type": "number"
+        },
+        "completedTripsCount": {
+          "type": "integer"
+        },
+        "baseCityDisclosure": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "languages": {
+          "type": "array"
+        },
+        "intros": {
+          "type": "array"
+        },
+        "availability": {
+          "type": "array"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "ownerUid",
+        "fullName",
+        "destinationId",
+        "homeCity",
+        "collegeName",
+        "ageConfirmed18Plus",
+        "avatarColor",
+        "photoUrl",
+        "verificationLevel",
+        "verificationBadge",
+        "expertise",
+        "pricePerDayInr",
+        "womenOnlyOption",
+        "seniorFriendly",
+        "wheelchairSupport",
+        "vegFoodKnowledge",
+        "pilgrimageExperience",
+        "codeOfConductAcceptedAt",
+        "avgRating",
+        "completedTripsCount",
+        "baseCityDisclosure",
+        "languages",
+        "intros",
+        "availability",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GuidePrivateContact": {
+      "title": "GuidePrivateContact",
+      "description": "Private college email and phone isolated at /guideProfiles/{guideId}/private/contact.",
+      "type": "object",
+      "properties": {
+        "guideId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "collegeEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 30
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["guideId", "ownerUid", "collegeEmail", "phone", "updatedAt"]
+    },
+    "GuideOrientation": {
+      "title": "GuideOrientation",
+      "description": "Student guide orientation module and quiz progress.",
+      "type": "object",
+      "properties": {
+        "guideId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "modulesCompleted": {
+          "type": "array"
+        },
+        "quizScore": {
+          "type": "integer"
+        },
+        "quizPassed": {
+          "type": "boolean"
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "guideId",
+        "ownerUid",
+        "modulesCompleted",
+        "quizScore",
+        "quizPassed",
+        "completedAt",
+        "updatedAt"
+      ]
+    },
+    "VerificationRequestDoc": {
+      "title": "VerificationRequestDoc",
+      "description": "Private KYC submission queued for Admin review.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guideId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guideName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "collegeName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "studentIdStoragePath": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+        },
+        "selfieStoragePath": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+        },
+        "simulatedMatchScore": {
+          "type": "number"
+        },
+        "simulatedMatchLabel": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected", "resubmit_requested"]
+        },
+        "adminReviewerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "rejectionReason": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "guideId",
+        "ownerUid",
+        "guideName",
+        "collegeName",
+        "studentIdStoragePath",
+        "selfieStoragePath",
+        "simulatedMatchScore",
+        "simulatedMatchLabel",
+        "status",
+        "submittedAt"
+      ]
+    },
+    "TripPlanDoc": {
+      "title": "TripPlanDoc",
+      "description": "Saved multi-day AI trip plan owned by a traveler.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "travelerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "destinationIds": {
+          "type": "array"
+        },
+        "startDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "endDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "budgetAmount": {
+          "type": "number"
+        },
+        "budgetCurrency": {
+          "type": "string",
+          "enum": ["INR", "USD"]
+        },
+        "groupSize": {
+          "type": "integer"
+        },
+        "interests": {
+          "type": "array"
+        },
+        "dietary": {
+          "type": "string",
+          "enum": ["veg", "vegan", "jain", "halal", "none"]
+        },
+        "accessibilityNeeds": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "travelerType": {
+          "type": "string",
+          "enum": ["general", "international", "domestic", "nri", "pilgrim", "family", "solo_woman", "senior", "layover"]
+        },
+        "outputLanguage": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "computedTotalInr": {
+          "type": "number"
+        },
+        "overBudget": {
+          "type": "boolean"
+        },
+        "attachedGuideId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "attachedPackId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "days": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "travelerUid",
+        "title",
+        "destinationIds",
+        "startDate",
+        "endDate",
+        "budgetAmount",
+        "budgetCurrency",
+        "groupSize",
+        "interests",
+        "dietary",
+        "accessibilityNeeds",
+        "travelerType",
+        "outputLanguage",
+        "computedTotalInr",
+        "overBudget",
+        "days",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BookingDoc": {
+      "title": "BookingDoc",
+      "description": "Confirmed or pending booking between a traveler and a student guide.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "travelerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "travelerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "guideId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guideOwnerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guideName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "destinationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "destinationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "experiencePackId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "tripId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "startDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "endDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "groupSize": {
+          "type": "integer"
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "travelerType": {
+          "type": "string",
+          "enum": ["general", "international", "domestic", "nri", "pilgrim", "family", "solo_woman", "senior", "layover"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined", "cancelled", "completed"]
+        },
+        "meetingPointName": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "meetingTime": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "meetingLat": {
+          "type": "number"
+        },
+        "meetingLng": {
+          "type": "number"
+        },
+        "guideFeeInr": {
+          "type": "integer"
+        },
+        "platformFeeInr": {
+          "type": "integer"
+        },
+        "totalInr": {
+          "type": "integer"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["demo_upi", "demo_card"]
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["demo_paid", "refunded"]
+        },
+        "trustedShareToken": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "checkinReminderEnabled": {
+          "type": "boolean"
+        },
+        "cancellationPolicyAccepted": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "travelerUid",
+        "travelerName",
+        "guideId",
+        "guideOwnerUid",
+        "guideName",
+        "destinationId",
+        "destinationName",
+        "startDate",
+        "endDate",
+        "groupSize",
+        "preferredLanguage",
+        "travelerType",
+        "status",
+        "meetingPointName",
+        "meetingTime",
+        "meetingLat",
+        "meetingLng",
+        "guideFeeInr",
+        "platformFeeInr",
+        "totalInr",
+        "paymentMethod",
+        "paymentStatus",
+        "trustedShareToken",
+        "checkinReminderEnabled",
+        "cancellationPolicyAccepted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReviewDoc": {
+      "title": "ReviewDoc",
+      "description": "Two-way verified review created after booking completion.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookingId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reviewerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reviewerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "revieweeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reviewerRole": {
+          "type": "string",
+          "enum": ["traveler", "guide"]
+        },
+        "rating": {
+          "type": "integer"
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 600
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "bookingId",
+        "reviewerUid",
+        "reviewerName",
+        "revieweeId",
+        "reviewerRole",
+        "rating",
+        "comment",
+        "isPublic",
+        "createdAt"
+      ]
+    },
+    "SafetyReportDoc": {
+      "title": "SafetyReportDoc",
+      "description": "Safety or policy report submitted by a traveler or guide for Admin review.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporterUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "reportedUserId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "reportedUserName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "bookingId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "reporterRole": {
+          "type": "string",
+          "enum": ["traveler", "guide"]
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 800
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "investigating", "resolved"]
+        },
+        "adminNotes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "reporterUid",
+        "reporterName",
+        "reportedUserId",
+        "reportedUserName",
+        "reporterRole",
+        "category",
+        "description",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExperiencePackDoc": {
+      "title": "ExperiencePackDoc",
+      "description": "Curated fixed-price city experience pack published by Admin.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "destinationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 500
+        },
+        "durationHours": {
+          "type": "number"
+        },
+        "basePriceInr": {
+          "type": "integer"
+        },
+        "platformFeeInr": {
+          "type": "integer"
+        },
+        "meetingPointName": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "meetingLat": {
+          "type": "number"
+        },
+        "meetingLng": {
+          "type": "number"
+        },
+        "isLayoverFriendly": {
+          "type": "boolean"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "destinationId",
+        "title",
+        "description",
+        "durationHours",
+        "basePriceInr",
+        "platformFeeInr",
+        "meetingPointName",
+        "meetingLat",
+        "meetingLng",
+        "isLayoverFriendly",
+        "isPublished",
+        "createdByUid",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "Authenticated user public metadata (PII isolated in private subcollection)."
+    },
+    "/users/{uid}/private/info": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner-only PII and traveler preferences."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRoleMarker" },
+      "description": "Admin authorization markers."
+    },
+    "/guideProfiles/{guideId}": {
+      "schema": { "$ref": "#/entities/GuideProfileDoc" },
+      "description": "Public student companion guide profiles with media and language bios."
+    },
+    "/guideProfiles/{guideId}/private/contact": {
+      "schema": { "$ref": "#/entities/GuidePrivateContact" },
+      "description": "Private college email and phone number for a student guide."
+    },
+    "/guideOrientations/{guideId}": {
+      "schema": { "$ref": "#/entities/GuideOrientation" },
+      "description": "Student guide orientation module completion and quiz results."
+    },
+    "/verificationRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/VerificationRequestDoc" },
+      "description": "Private ID and selfie verification submissions reviewed by Admin."
+    },
+    "/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/TripPlanDoc" },
+      "description": "Saved multi-day AI itineraries owned by travelers."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/BookingDoc" },
+      "description": "Bookings between travelers and student companion guides."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/ReviewDoc" },
+      "description": "Two-way reviews linked to completed bookings."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/SafetyReportDoc" },
+      "description": "Safety and policy incident reports triaged by Admin."
+    },
+    "/experiencePacks/{packId}": {
+      "schema": { "$ref": "#/entities/ExperiencePackDoc" },
+      "description": "Admin-published city experience packs."
+    }
+  }
+}
